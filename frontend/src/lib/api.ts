@@ -22,7 +22,10 @@ export type Presets = {
 /** Endereco do motor local (backend no PC). Vazio = mesma origem da pagina. */
 export function engineBase(): string {
   const saved = localStorage.getItem('clipforge.engine')
-  return (saved ?? import.meta.env.VITE_ENGINE_URL ?? '').replace(/\/$/, '')
+  // servido pelo proprio motor (127.0.0.1:8000) ou pelo Vite: mesma origem; publicado (Vercel): motor local
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+  const fallback = local ? '' : 'http://127.0.0.1:8000'
+  return (saved || import.meta.env.VITE_ENGINE_URL || fallback).replace(/\/$/, '')
 }
 export function setEngineBase(url: string) {
   localStorage.setItem('clipforge.engine', url.trim())
