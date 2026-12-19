@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "vite",
-  "buildCommand": "npm run build",
+  "installCommand": "if [ -d frontend ]; then cd frontend; fi; npm install",
+  "buildCommand": "if [ -d frontend ]; then cd frontend && npm run build && rm -rf ../dist && cp -r dist ../dist; else npm run build; fi",
   "outputDirectory": "dist",
+  "framework": null,
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }
