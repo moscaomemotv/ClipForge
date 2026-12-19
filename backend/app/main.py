@@ -1,0 +1,275 @@
+"""ClipForge API (FastAPI). Rode com:  uv run python -m app.main"""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import config, db, worker
+from .core import ffmpeg, media, subtitles
+from .modules import captions
+from .modules.autoedit import color as ae_color
+from .modules.autoedit import pipeline as ae_pipeline
+from .modules.clips import pipeline as _clips  # noqa: F401  (registra os jobs)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    from .core.luts import ensure_luts
+
+    db.init_db()
+    ensure_luts()
+    worker.start()
+    yield
+
+
+app = FastAPI(title="ClipForge", version="0.1.0", lifespan=lifespan)
+# A interface pode rodar aqui mesmo (127.0.0.1:8000), no Vite (5173) ou publicada na Vercel.
+app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
+                   allow_origin_regex=config.ALLOWED_ORIGIN_REGEX,
+                   allow_methods=["*"], allow_headers=["*"],
+                   # Chrome pede permissao extra quando um site publico (Vercel) chama o 127.0.0.1
+                   allow_private_network=True)
+
+
+def _404(fn, *a):
+    try:
+        return fn(*a)
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e)) from e
+
+
+# ------------------------------------------------------------------ sistema
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    from .core.transcribe import _device
+
+    ok = ffmpeg.which_ffmpeg()
+    return {"ok": ok, "ffmpeg": ok, "encoder": ffmpeg.video_encoder() if ok else None,
+            "whisper_model": config.WHISPER_MODEL, "whisper_device": "/".join(_device()),
+            "data_dir": str(config.DATA_DIR)}
+
+
+@app.get("/api/presets")
+def presets() -> dict[str, Any]:
+    return {"default_style": subtitles.DEFAULT_STYLE, "presets": subtitles.PRESETS,
+            "fonts": subtitles.FONT_FILES, "luts": ae_color.list_luts(),
+            "autoedit_defaults": ae_pipeline.DEFAULTS,
+            "whisper_models": ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]}
+
+
+# ------------------------------------------------------------------ midias
+
+@app.get("/api/media")
+def list_media() -> list[dict[str, Any]]:
+    return media.list_media()
+
+
+@app.post("/api/media/upload")
+def upload(file: UploadFile = File(...)) -> dict[str, Any]:
+    try:
+        return media.save_upload(file.file, file.filename or "video.mp4")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    except ffmpeg.FFmpegError as e:
+        raise HTTPException(400, f"Video invalido: {e}") from e
+
+
+@app.get("/api/media/{media_id}")
+def get_media(media_id: str) -> dict[str, Any]:
+    return media.public_meta(_404(media.get_meta, media_id))
+
+
+@app.delete("/api/media/{media_id}")
+def delete_media(media_id: str) -> dict[str, bool]:
+    _404(media.get_meta, media_id)
+    media.delete_media(media_id)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ jobs
+
+@app.get("/api/jobs")
+def jobs() -> list[dict[str, Any]]:
+    return db.list_jobs()
+
+
+@app.get("/api/jobs/{job_id}")
+def job(job_id: str) -> dict[str, Any]:
+    j = db.get_job(job_id)
+    if not j:
+        raise HTTPException(404, "Job nao encontrado")
+    return j
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel(job_id: str) -> dict[str, bool]:
+    worker.cancel(job_id)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ legendagem
+
+class TranscribeReq(BaseModel):
+    media_id: str
+    model: str | None = None
+    initial_prompt: str | None = None
+    style: dict[str, Any] | None = None
+    force: bool = False
+
+
+@app.post("/api/captions/transcribe")
+def captions_transcribe(req: TranscribeReq) -> dict[str, Any]:
+    _404(media.get_meta, req.media_id)
+    return worker.submit("transcribe", req.model_dump())
+
+
+@app.get("/api/captions/{media_id}")
+def captions_get(media_id: str) -> dict[str, Any]:
+    _404(media.get_meta, media_id)
+    caps = captions.load_captions(media_id)
+    if not caps:
+        raise HTTPException(404, "Ainda nao ha legenda para este video.")
+    return caps
+
+
+class CaptionsSave(BaseModel):
+    blocks: list[dict[str, Any]]
+    style: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.put("/api/captions/{media_id}")
+def captions_save(media_id: str, body: CaptionsSave) -> dict[str, Any]:
+    _404(media.get_meta, media_id)
+    return captions.save_captions(media_id, body.blocks, body.style)
+
+
+class Regroup(BaseModel):
+    style: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/api/captions/{media_id}/regroup")
+def captions_regroup(media_id: str, body: Regroup) -> dict[str, Any]:
+    """Refaz a quebra em blocos com o novo estilo (palavras por bloco etc.)."""
+    _404(media.get_meta, media_id)
+    caps = captions.load_captions(media_id)
+    if not caps:
+        return _404(captions.default_captions, media_id, body.style)
+    st = subtitles.resolve_style(body.style)
+    words = [w for b in caps["blocks"] for w in b["words"]]
+    blocks = subtitles.build_blocks(words, st["words_per_block"], st["max_chars"])
+    return captions.save_captions(media_id, blocks, st)
+
+
+class RenderReq(BaseModel):
+    media_id: str
+    blocks: list[dict[str, Any]] | None = None
+    style: dict[str, Any] | None = None
+
+
+@app.post("/api/captions/render")
+def captions_render(req: RenderReq) -> dict[str, Any]:
+    _404(media.get_meta, req.media_id)
+    return worker.submit("captions_render", req.model_dump())
+
+
+@app.get("/api/captions/{media_id}/export/{fmt}")
+def captions_export(media_id: str, fmt: str) -> PlainTextResponse:
+    meta = _404(media.get_meta, media_id)
+    caps = captions.load_captions(media_id)
+    if not caps:
+        raise HTTPException(404, "Ainda nao ha legenda para este video.")
+    try:
+        text = captions.export_text(caps, fmt, meta["width"], meta["height"])
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    name = ffmpeg.safe_name(Path(meta["name"]).stem) + f".{fmt}"
+    return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# ------------------------------------------------------------------ cortes
+
+class ClipsReq(BaseModel):
+    media_id: str | None = None
+    url: str | None = None
+    n_clips: int = Field(5, ge=1, le=20)
+    min_dur: float = Field(20, ge=5, le=120)
+    max_dur: float = Field(60, ge=10, le=180)
+    reframe: str = "auto"          # auto | center | fit
+    captions: bool = True
+    style: dict[str, Any] | None = None
+    model: str | None = None
+
+
+@app.post("/api/clips/run")
+def clips_run(req: ClipsReq) -> dict[str, Any]:
+    if not req.media_id and not req.url:
+        raise HTTPException(400, "Envie um video ou cole um link.")
+    if req.max_dur <= req.min_dur:
+        raise HTTPException(400, "A duracao maxima precisa ser maior que a minima.")
+    return worker.submit("clips", req.model_dump())
+
+
+class ClipRenderReq(BaseModel):
+    media_id: str
+    start: float
+    end: float
+    reframe: str = "auto"
+    captions: bool = True
+    style: dict[str, Any] | None = None
+
+
+@app.post("/api/clips/render")
+def clip_render(req: ClipRenderReq) -> dict[str, Any]:
+    _404(media.get_meta, req.media_id)
+    return worker.submit("clip_render", req.model_dump())
+
+
+# ------------------------------------------------------------------ auto-editor
+
+class AutoEditReq(BaseModel):
+    media_id: str
+    options: dict[str, Any] = Field(default_factory=dict)
+    model: str | None = None
+
+
+@app.post("/api/autoedit/run")
+def autoedit_run(req: AutoEditReq) -> dict[str, Any]:
+    _404(media.get_meta, req.media_id)
+    return worker.submit("autoedit", req.model_dump())
+
+
+# ------------------------------------------------------------------ arquivos + frontend
+
+@app.get("/files/{path:path}")
+def files(path: str) -> FileResponse:
+    target = (config.DATA_DIR / path).resolve()
+    if config.DATA_DIR not in target.parents or not target.is_file():
+        raise HTTPException(404, "Arquivo nao encontrado")
+    return FileResponse(target)
+
+
+app.mount("/fonts", StaticFiles(directory=config.FONTS_DIR), name="fonts")
+
+if config.FRONTEND_DIST.exists():
+    app.mount("/", StaticFiles(directory=config.FRONTEND_DIST, html=True), name="frontend")
+
+
+def run() -> None:
+    import uvicorn
+
+    print(f"\n  ClipForge rodando em http://{config.HOST}:{config.PORT}\n")
+    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="info")
+
+
+if __name__ == "__main__":
+    run()

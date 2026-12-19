@@ -1,0 +1,10 @@
+data/
+models/
+assets/luts/*.cube
+backend/.venv/
+backend/**/__pycache__/
+backend/.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+*.words.json
+.ruff_cache/

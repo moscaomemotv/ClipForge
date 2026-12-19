@@ -1,0 +1,103 @@
+export type Word = { w: string; s: number; e: number; emph?: boolean }
+export type Block = { s: number; e: number; words: Word[] }
+export type Style = Record<string, any>
+export type Captions = { style: Style; blocks: Block[] }
+
+export type Media = {
+  id: string; name: string; url: string; thumb: string | null; duration: number
+  width: number; height: number; fps: number; has_audio: boolean; has_transcript: boolean
+}
+
+export type Job = {
+  id: string; kind: string; status: 'queued' | 'running' | 'done' | 'error' | 'canceled'
+  progress: number; message: string; params: any; result: any; error: string | null
+  created_at: number
+}
+
+export type Presets = {
+  default_style: Style; presets: Record<string, Style>; fonts: string[]; luts: string[]
+  autoedit_defaults: Record<string, any>; whisper_models: string[]
+}
+
+/** Endereco do motor local (backend no PC). Vazio = mesma origem da pagina. */
+export function engineBase(): string {
+  const saved = localStorage.getItem('clipforge.engine')
+  return (saved ?? import.meta.env.VITE_ENGINE_URL ?? '').replace(/\/$/, '')
+}
+export function setEngineBase(url: string) {
+  localStorage.setItem('clipforge.engine', url.trim())
+}
+export const engine = (path: string) => (path.startsWith('/') ? engineBase() + path : path)
+
+/** O backend devolve caminhos relativos (/files/...); aqui viram absolutos para o motor local. */
+function absolutize<T>(data: T): T {
+  if (typeof data === 'string') return (/^\/(files|api)\//.test(data) ? engine(data) : data) as T
+  if (Array.isArray(data)) return data.map(absolutize) as T
+  if (data && typeof data === 'object') {
+    return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, absolutize(v)])) as T
+  }
+  return data
+}
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(engine(url), {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    let msg = res.statusText
+    try { msg = (await res.json()).detail ?? msg } catch { /* sem json */ }
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+  }
+  return absolutize(await res.json())
+}
+
+export const api = {
+  health: () => req<any>('GET', '/api/health'),
+  presets: () => req<Presets>('GET', '/api/presets'),
+  media: () => req<Media[]>('GET', '/api/media'),
+  getMedia: (id: string) => req<Media>('GET', `/api/media/${id}`),
+  deleteMedia: (id: string) => req('DELETE', `/api/media/${id}`),
+  jobs: () => req<Job[]>('GET', '/api/jobs'),
+  job: (id: string) => req<Job>('GET', `/api/jobs/${id}`),
+  cancel: (id: string) => req('POST', `/api/jobs/${id}/cancel`),
+  transcribe: (media_id: string, model?: string, initial_prompt?: string, style?: Style, force = false) =>
+    req<Job>('POST', '/api/captions/transcribe', { media_id, model, initial_prompt, style, force }),
+  captions: (id: string) => req<Captions>('GET', `/api/captions/${id}`),
+  saveCaptions: (id: string, c: Captions) => req<Captions>('PUT', `/api/captions/${id}`, c),
+  regroup: (id: string, style: Style) => req<Captions>('POST', `/api/captions/${id}/regroup`, { style }),
+  renderCaptions: (media_id: string, c: Captions) =>
+    req<Job>('POST', '/api/captions/render', { media_id, blocks: c.blocks, style: c.style }),
+  runClips: (body: any) => req<Job>('POST', '/api/clips/run', body),
+  renderClip: (body: any) => req<Job>('POST', '/api/clips/render', body),
+  runAutoEdit: (media_id: string, options: any, model?: string) =>
+    req<Job>('POST', '/api/autoedit/run', { media_id, options, model }),
+}
+
+export function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const fd = new FormData()
+    fd.append('file', file)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(absolutize(JSON.parse(xhr.responseText)))
+      else {
+        let msg = xhr.statusText
+        try { msg = JSON.parse(xhr.responseText).detail } catch { /* */ }
+        reject(new Error(msg || 'Falha no upload'))
+      }
+    }
+    xhr.onerror = () => reject(new Error('Falha de rede no upload'))
+    xhr.open('POST', engine('/api/media/upload'))
+    xhr.send(fd)
+  })
+}
+
+export const fmtTime = (t: number) => {
+  if (!isFinite(t)) return '0:00'
+  const m = Math.floor(t / 60)
+  const s = t - m * 60
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`
+}

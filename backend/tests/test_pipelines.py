@@ -1,0 +1,150 @@
+"""Testes ponta a ponta dos 3 modulos com um video sintetico.
+
+A transcricao e simulada (transcript.json falso) para o teste nao depender de
+baixar o modelo do Whisper. Rode com:  uv run pytest -q
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+TMP = Path(tempfile.mkdtemp(prefix="clipforge_test_"))
+os.environ.setdefault("CLIPFORGE_DATA_DIR", str(TMP / "data"))
+
+from app import db, worker  # noqa: E402
+from app.core import ffmpeg, media, subtitles  # noqa: E402
+from app.modules import captions  # noqa: E402
+from app.modules.autoedit import pipeline as autoedit  # noqa: E402
+from app.modules.clips import pipeline as clips  # noqa: E402
+
+FRASES = ["Você sabia que ninguém te conta isso?", "O segredo é simples e funciona!",
+          "Presta atenção nesse erro que custa dinheiro.", "Isso mudou minha vida de verdade.",
+          "Agora vou te mostrar o passo a passo.", "Nunca faça isso no seu canal!"]
+
+
+def make_video(path: Path, w: int, h: int, dur: int = 36) -> None:
+    # fala simulada: 2 s de "voz" (tons) + 1 s de silencio, com ruido de fundo
+    a = "0.25*sin(2*PI*180*t)*(1+0.5*sin(2*PI*3*t))*lt(mod(t,3),2)+0.002*(random(0)-0.5)"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", f"testsrc2=s={w}x{h}:r=30:d={dur}",
+                    "-f", "lavfi", "-i", f"aevalsrc='{a}':s=48000:d={dur}",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(path)],
+                   check=True)
+
+
+def fake_transcript(dur: int) -> dict:
+    segs = []
+    k = 0
+    for start in range(0, dur, 3):
+        words = FRASES[k % len(FRASES)].split()
+        k += 1
+        step = 1.9 / len(words)
+        ws = [{"w": wd, "s": round(start + i * step, 3), "e": round(start + (i + 0.9) * step, 3), "p": 0.95}
+              for i, wd in enumerate(words)]
+        segs.append({"s": ws[0]["s"], "e": ws[-1]["e"], "text": " ".join(words), "words": ws})
+    return {"language": "pt", "duration": dur, "model": "fake", "segments": segs}
+
+
+class Ctx(worker.JobContext):
+    def progress(self, value, message=None):
+        pass
+
+
+@pytest.fixture(scope="module")
+def horizontal():
+    from app.core.luts import ensure_luts
+
+    db.init_db()
+    ensure_luts()
+    src = TMP / "h.mp4"
+    make_video(src, 1280, 720)
+    meta = media.register_file(src, "teste horizontal.mp4")
+    captions.transcript_path(meta["id"]).write_text(json.dumps(fake_transcript(36)), encoding="utf-8")
+    return meta
+
+
+@pytest.fixture(scope="module")
+def vertical():
+    src = TMP / "v.mp4"
+    make_video(src, 720, 1280, 15)
+    meta = media.register_file(src, "teste vertical.mp4")
+    captions.transcript_path(meta["id"]).write_text(json.dumps(fake_transcript(15)), encoding="utf-8")
+    return meta
+
+
+def _out(url: str) -> Path:
+    from app.config import DATA_DIR
+
+    return DATA_DIR / url.removeprefix("/files/")
+
+
+def test_subtitles_formats():
+    words = fake_transcript(6)["segments"][0]["words"]
+    blocks = subtitles.build_blocks(words, 3, 22)
+    assert blocks and all(len(b["words"]) <= 3 for b in blocks)
+    assert "-->" in subtitles.to_srt(blocks) and subtitles.to_vtt(blocks).startswith("WEBVTT")
+    for preset in subtitles.PRESETS:
+        assert "Dialogue:" in subtitles.to_ass(blocks, 1080, 1920, {"preset": preset})
+
+
+def test_captions(horizontal):
+    mid = horizontal["id"]
+    caps = captions.default_captions(mid, {"preset": "karaoke"})
+    res = captions.job_captions_render(Ctx("x1"), {"media_id": mid, "blocks": caps["blocks"],
+                                                   "style": {"preset": "pop"}})
+    out = _out(res["video"])
+    info = ffmpeg.probe(out)
+    assert abs(info["duration"] - 36) < 0.5 and info["width"] == 1280
+    assert _out(res["srt"]).read_text(encoding="utf-8").count("-->") > 10
+
+
+def test_clips(horizontal):
+    res = clips.job_clips(Ctx("x2"), {"media_id": horizontal["id"], "n_clips": 2, "min_dur": 8,
+                                      "max_dur": 15, "reframe": "auto", "style": {"preset": "viral"}})
+    assert len(res["clips"]) == 2
+    for c in res["clips"]:
+        info = ffmpeg.probe(_out(c["video"]))
+        assert (info["width"], info["height"]) == (1080, 1920)
+        assert 7 < info["duration"] < 17
+        assert c["score"] > 0
+
+
+def test_clips_vertical_source(vertical):
+    res = clips.job_clip_render(Ctx("x3"), {"media_id": vertical["id"], "start": 1, "end": 9})
+    info = ffmpeg.probe(_out(res["video"]))
+    assert (info["width"], info["height"]) == (1080, 1920)
+
+
+def test_autoedit(horizontal):
+    res = autoedit.job_autoedit(Ctx("x4"), {"media_id": horizontal["id"], "options": {
+        "captions": {"enabled": True, "style": {"preset": "highlight"}},
+        "color": {"lut": "Quente.cube"},
+        "title": {"text": "Teste ClipForge", "duration": 2}}})
+    rep = res["report"]
+    info = ffmpeg.probe(_out(res["video"]))
+    # 12 pausas de ~1 s viram cortes: o video deve encolher
+    assert rep["cuts"] >= 8 and rep["removed_seconds"] > 5
+    assert abs(info["duration"] - rep["output_duration"]) < 0.3
+    assert info["has_audio"]
+    lufs = ffmpeg.measure_loudnorm(_out(res["video"]), "")
+    assert lufs and abs(float(lufs["input_i"]) + 14) < 1.5
+
+
+def test_autoedit_vertical_output(horizontal):
+    res = autoedit.job_autoedit(Ctx("x5"), {"media_id": horizontal["id"], "options": {
+        "output": {"format": "vertical"}, "silence": {"enabled": False}, "motion": {"enabled": False}}})
+    info = ffmpeg.probe(_out(res["video"]))
+    assert info["height"] > info["width"]
+
+
+def teardown_module():
+    if not os.getenv("CLIPFORGE_KEEP_TEST"):
+        shutil.rmtree(TMP, ignore_errors=True)
+    else:
+        print(f"\nSaidas mantidas em {TMP}")
