@@ -63,6 +63,7 @@ export const api = {
   getMedia: (id: string) => req<Media>('GET', `/api/media/${id}`),
   deleteMedia: (id: string) => req('DELETE', `/api/media/${id}`),
   jobs: () => req<Job[]>('GET', '/api/jobs'),
+  zipUrl: (id: string) => engine(`/api/jobs/${id}/zip`),
   job: (id: string) => req<Job>('GET', `/api/jobs/${id}`),
   cancel: (id: string) => req('POST', `/api/jobs/${id}/cancel`),
   transcribe: (media_id: string, model?: string, initial_prompt?: string, style?: Style, force = false) =>

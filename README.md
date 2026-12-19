@@ -21,6 +21,15 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 - `scripts\testar.bat` roda os testes ponta a ponta com um vídeo sintético.
 - `scripts\dev.bat` abre o modo desenvolvimento (API com auto-reload + Vite com hot reload).
 
+## Novidades da v0.3
+
+- **Fila**: tudo que o motor processou, com progresso, cancelar e reabrir resultados. O menu mostra quantos processamentos estão rodando e a aba do navegador mostra a porcentagem.
+- **Baixar todos (.zip)**: todos os cortes (vídeos + .srt) de uma vez.
+- **Post**: copia título + hashtags do corte, pronto para colar no TikTok/Reels/Shorts.
+- **Aviso ao terminar**: som e notificação do Windows quando um processamento acaba (desligue o som com `localStorage.setItem('clipforge.sound','off')`).
+- Os últimos cortes continuam na tela depois de recarregar a página.
+- `iniciar.bat` recompila a interface sozinho, então atualizações entram ao abrir.
+
 ## Versão online (Vercel + Supabase)
 
 A interface também pode ser publicada na Vercel e usar o Supabase para login e histórico. O processamento continua no seu PC: a Vercel não roda FFmpeg nem Whisper (limites de tempo e tamanho das funções), então o site publicado conversa com o motor local em `http://127.0.0.1:8000`.

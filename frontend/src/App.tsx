@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Captions, Cloud, LayoutDashboard, Scissors, Wand } from 'lucide-react'
+import { Captions, Cloud, LayoutDashboard, ListChecks, Scissors, Wand } from 'lucide-react'
 import { api, engineBase, setEngineBase, type Presets } from './lib/api'
 import { CloudPage } from './pages/CloudPage'
+import { QueuePage } from './pages/QueuePage'
+import { askNotify } from './lib/notify'
 import { Dashboard } from './pages/Dashboard'
 import { CaptionsPage } from './pages/CaptionsPage'
 import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
 
-export type Page = 'home' | 'clips' | 'captions' | 'autoedit' | 'cloud'
+export type Page = 'home' | 'clips' | 'captions' | 'autoedit' | 'queue' | 'cloud'
 
 const NAV: { id: Page; label: string; icon: any }[] = [
   { id: 'home', label: 'Painel', icon: LayoutDashboard },
   { id: 'clips', label: 'Cortes', icon: Scissors },
   { id: 'captions', label: 'Legendas', icon: Captions },
   { id: 'autoedit', label: 'Auto-Editor', icon: Wand },
+  { id: 'queue', label: 'Fila', icon: ListChecks },
   { id: 'cloud', label: 'Nuvem', icon: Cloud },
 ]
 
@@ -22,7 +25,29 @@ export default function App() {
   const [presets, setPresets] = useState<Presets | null>(null)
   const [offline, setOffline] = useState(false)
 
+  const [busy, setBusy] = useState<{ n: number; pct: number }>({ n: 0, pct: 0 })
+
   useEffect(() => { location.hash = page }, [page])
+  // permissao de notificacao no primeiro clique (o navegador exige um gesto do usuario)
+  useEffect(() => {
+    const once = () => askNotify()
+    document.addEventListener('click', once, { once: true })
+    return () => document.removeEventListener('click', once)
+  }, [])
+  // contador de jobs ativos no menu e progresso no titulo da aba
+  useEffect(() => {
+    if (!presets) return
+    let alive = true
+    let t: ReturnType<typeof setTimeout>
+    const poll = () => api.jobs().then((js) => {
+      const act = js.filter((j) => j.status === 'queued' || j.status === 'running')
+      const run = act.find((j) => j.status === 'running')
+      if (alive) setBusy({ n: act.length, pct: run ? Math.round(run.progress * 100) : 0 })
+    }).catch(() => {}).finally(() => { if (alive) t = setTimeout(poll, 3000) })
+    poll()
+    return () => { alive = false; clearTimeout(t) }
+  }, [presets])
+  useEffect(() => { document.title = busy.n ? `(${busy.pct}%) ClipForge` : 'ClipForge' }, [busy])
   // tenta falar com o motor local; se estiver fechado, tenta de novo a cada 4 s
   useEffect(() => {
     if (presets) return
@@ -47,10 +72,14 @@ export default function App() {
           <button key={n.id} onClick={() => setPage(n.id)} title={n.label}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition
               ${page === n.id ? 'bg-gradient-to-r from-cyan-400/20 to-fuchsia-500/10 text-cyan-100 shadow-[inset_2px_0_0_#22d3ee]' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
-            <n.icon className="h-5 w-5 shrink-0" /><span className="hidden lg:inline">{n.label}</span>
+            <span className="relative">
+              <n.icon className="h-5 w-5 shrink-0" />
+              {n.id === 'queue' && busy.n > 0 && <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-fuchsia-500 px-1 text-[10px] font-bold text-white">{busy.n}</span>}
+            </span>
+            <span className="hidden lg:inline">{n.label}</span>
           </button>
         ))}
-        <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.2 · motor local</div>
+        <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.3 · motor local</div>
       </aside>
       <main className="min-w-0 flex-1 p-4 pl-0">
         <header className="mb-5 flex items-end justify-between">
@@ -65,6 +94,7 @@ export default function App() {
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
+        {page === 'queue' && <QueuePage go={setPage} />}
         {page === 'cloud' && <CloudPage />}
       </main>
     </div>

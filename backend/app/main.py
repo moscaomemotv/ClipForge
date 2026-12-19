@@ -111,6 +111,43 @@ def job(job_id: str) -> dict[str, Any]:
     return j
 
 
+def _job_files(j: dict[str, Any]) -> list[Path]:
+    """Videos/legendas gerados por um job (para o ZIP)."""
+    r = j.get("result") or {}
+    items = r.get("clips") if isinstance(r.get("clips"), list) else [r]
+    out: list[Path] = []
+    for it in items:
+        for key in ("video", "srt"):
+            url = (it or {}).get(key)
+            if isinstance(url, str) and url.startswith("/files/"):
+                f = (config.DATA_DIR / url[len("/files/"):].split("?")[0]).resolve()
+                if config.DATA_DIR in f.parents and f.is_file() and f not in out:
+                    out.append(f)
+    return out
+
+
+@app.get("/api/jobs/{job_id}/zip")
+def job_zip(job_id: str) -> FileResponse:
+    """Baixa todos os arquivos de um job (ex.: todos os cortes) num ZIP."""
+    import zipfile
+
+    j = db.get_job(job_id)
+    if not j or j["status"] != "done":
+        raise HTTPException(404, "Job nao encontrado ou ainda nao terminou")
+    files_ = _job_files(j)
+    if not files_:
+        raise HTTPException(404, "Esse job nao gerou arquivos")
+    out = config.OUTPUT_DIR / "zips" / f"clipforge-{j['kind']}-{job_id[:8]}.zip"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:  # video ja e comprimido
+        used: set[str] = set()
+        for i, f in enumerate(files_, 1):
+            name = f.name if f.name not in used else f"{i:02d}_{f.name}"
+            used.add(name)
+            z.write(f, name)
+    return FileResponse(out, filename=out.name, media_type="application/zip")
+
+
 @app.post("/api/jobs/{job_id}/cancel")
 def cancel(job_id: str) -> dict[str, bool]:
     worker.cancel(job_id)
