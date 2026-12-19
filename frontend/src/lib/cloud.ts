@@ -1,11 +1,14 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY
+// Projeto Supabase "ClipForge". A chave publishable e publica por design (o acesso e protegido por RLS);
+// para usar outro projeto, defina VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (ou "off" para desligar).
+const url = import.meta.env.VITE_SUPABASE_URL || 'https://bttoirfzknegonvzxxtg.supabase.co'
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_IdRCTjUKER5YYltyOYQH7A_n_OPqnb9'
+const off = url === 'off' || key === 'off'
 
 /** Supabase e opcional: sem as variaveis, o app funciona 100% local. */
-export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null
+export const supabase: SupabaseClient | null = url && key && !off ? createClient(url, key) : null
 export const cloudEnabled = !!supabase
 
 export type Render = {
