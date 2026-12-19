@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, Captions, Cpu, Scissors, Wand } from 'lucide-react'
+import { Activity, Captions, Cpu, Scissors, Smartphone, Wand } from 'lucide-react'
 import { api, type Job } from '../lib/api'
 import { Card } from '../components/ui'
 import type { Page } from '../App'
@@ -64,7 +64,36 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
           )}
         </Card>
       </div>
+      <PhoneCard />
     </div>
+  )
+}
+
+/** Modo celular: QR code para abrir o ClipForge no celular pelo Wi-Fi de casa. */
+function PhoneCard() {
+  const [lan, setLan] = useState<Awaited<ReturnType<typeof api.lan>> | null>(null)
+  useEffect(() => { api.lan().then(setLan).catch(() => {}) }, [])
+  if (!lan) return null  // no celular essa rota e bloqueada: o cartao so aparece no PC
+  return (
+    <Card title="Usar no celular" icon={<Smartphone className="h-5 w-5" />}>
+      {lan.enabled && lan.url ? (
+        <div className="flex flex-wrap items-center gap-6">
+          {lan.qr_svg && <img alt="QR code" className="h-44 w-44 rounded-xl bg-white p-2"
+            src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lan.qr_svg)} />}
+          <div className="grid gap-2 text-sm">
+            <p className="text-slate-300">Com o celular no <b>mesmo Wi-Fi</b> do PC, aponte a câmera para o QR code.</p>
+            <p className="text-slate-400">Ou abra <code className="font-mono text-cyan-200">http://{lan.ip}:{lan.port}</code> e digite o código:</p>
+            <p className="font-hud text-4xl tracking-[.3em] neon-text">{lan.key}</p>
+            <p className="text-xs text-slate-500">O processamento continua no PC: deixe o ClipForge aberto aqui enquanto usa o celular.</p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-2 text-sm text-slate-300">
+          <p>Quer gerar cortes pelo celular? Feche esta janela do motor e abra <code className="font-mono text-cyan-200">scripts\iniciar-celular.bat</code>.</p>
+          <p className="text-slate-400">Na primeira vez o Windows pergunta se o Python pode usar a rede: marque <b>Redes privadas</b> e clique em Permitir. Depois o QR code aparece aqui.</p>
+        </div>
+      )}
+    </Card>
   )
 }
 

@@ -58,6 +58,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 export const api = {
   health: () => req<any>('GET', '/api/health'),
+  lan: () => req<{ enabled: boolean; ip: string; port: number; key: string; url: string | null; qr_svg: string | null }>('GET', '/api/lan'),
   presets: () => req<Presets>('GET', '/api/presets'),
   media: () => req<Media[]>('GET', '/api/media'),
   getMedia: (id: string) => req<Media>('GET', `/api/media/${id}`),

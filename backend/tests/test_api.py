@@ -41,3 +41,19 @@ def test_job_zip():
         out = config.OUTPUT_DIR / "zips" / f"clipforge-clips-{j['id'][:8]}.zip"
         assert zipfile.ZipFile(out).namelist() == ["a.mp4", "b.mp4"]
         assert c.get("/api/jobs/naoexiste/zip").status_code == 404
+
+
+def test_modo_celular():
+    from app import lan
+
+    with TestClient(app) as pc:
+        i = pc.get("/api/lan").json()
+        assert len(i["key"]) == 6 and i["ip"]
+    with TestClient(app, client=("192.168.0.50", 5000), follow_redirects=False) as cel:
+        assert cel.get("/api/media").status_code == 401
+        assert cel.get("/api/lan").status_code in (401, 403)
+        assert cel.get("/?key=ERRADO").status_code == 401
+        r = cel.get(f"/?key={lan.access_key().lower()}")
+        assert r.status_code == 303 and lan.COOKIE in r.headers["set-cookie"]
+        assert cel.get("/api/media").status_code == 200
+        assert cel.get("/api/lan").status_code == 403

@@ -60,7 +60,7 @@ export default function App() {
 
   return (
     <div className="relative z-10 flex min-h-full">
-      <aside className="glass sticky top-4 m-4 flex h-[calc(100vh-2rem)] w-20 shrink-0 flex-col items-center gap-2 py-5 lg:w-56 lg:items-stretch lg:px-3">
+      <aside className="glass sticky top-4 m-4 hidden h-[calc(100vh-2rem)] md:flex w-20 shrink-0 flex-col items-center gap-2 py-5 lg:w-56 lg:items-stretch lg:px-3">
         <div className="mb-6 flex items-center gap-3 px-2">
           <img src="/logo.svg" className="h-10 w-10" />
           <div className="hidden lg:block">
@@ -81,11 +81,11 @@ export default function App() {
         ))}
         <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.3 · motor local</div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 pl-0">
+      <main className="min-w-0 flex-1 p-3 pb-24 md:p-4 md:pb-4 md:pl-0">
         <header className="mb-5 flex items-end justify-between">
           <div>
             <p className="label">Módulo</p>
-            <h1 className="font-hud text-4xl tracking-wider">{NAV.find((n) => n.id === page)?.label}</h1>
+            <h1 className="font-hud text-3xl tracking-wider md:text-4xl">{NAV.find((n) => n.id === page)?.label}</h1>
           </div>
           <div className="scan hidden h-px w-1/3 md:block" />
         </header>
@@ -97,6 +97,16 @@ export default function App() {
         {page === 'queue' && <QueuePage go={setPage} />}
         {page === 'cloud' && <CloudPage />}
       </main>
+      {/* celular: menu fixo embaixo */}
+      <nav className="glass !fixed !bg-slate-950/90 backdrop-blur-xl inset-x-2 bottom-2 z-20 flex justify-around px-1 py-1.5 md:hidden">
+        {NAV.map((n) => (
+          <button key={n.id} onClick={() => setPage(n.id)}
+            className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] ${page === n.id ? 'bg-cyan-400/15 text-cyan-100' : 'text-slate-400'}`}>
+            <n.icon className="h-5 w-5" />{n.label}
+            {n.id === 'queue' && busy.n > 0 && <span className="absolute right-2 top-0 h-2 w-2 rounded-full bg-fuchsia-500" />}
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }
@@ -110,6 +120,12 @@ function EngineOffline() {
         O processamento (FFmpeg e Whisper) roda no seu PC. Abra <code className="font-mono">scripts\iniciar.bat</code> e
         aguarde; esta página conecta sozinha. No Chrome, se aparecer um pedido para acessar dispositivos da rede local, clique em Permitir.
       </p>
+      {matchMedia('(pointer: coarse)').matches && (
+        <p className="mt-2 text-amber-200/80">
+          No celular: no PC, abra <code className="font-mono">scripts\iniciar-celular.bat</code> e leia o QR code que aparece no Painel.
+          O celular precisa estar no mesmo Wi-Fi.
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="label">Endereço do motor</span>
         <input className="field !w-64 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />

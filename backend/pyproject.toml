@@ -12,6 +12,7 @@ dependencies = [
     "yt-dlp>=2025.1.1",
     "opencv-python-headless>=4.10,<5",  # 5.x tirou os classificadores Haar do pacote principal
     "numpy>=1.26",
+    "qrcode>=8",  # QR code do modo celular
 ]
 
 [dependency-groups]

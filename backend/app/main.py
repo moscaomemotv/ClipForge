@@ -6,13 +6,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, db, worker
+from . import config, db, lan, worker
 from .core import ffmpeg, media, subtitles
 from .modules import captions
 from .modules.autoedit import color as ae_color
@@ -31,7 +31,9 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="ClipForge", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="ClipForge", version="0.3.0", lifespan=lifespan)
+# modo celular: aparelhos da rede precisam do codigo (o proprio PC nao)
+app.middleware("http")(lan.guard)
 # A interface pode rodar aqui mesmo (127.0.0.1:8000), no Vite (5173) ou publicada na Vercel.
 app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
                    allow_origin_regex=config.ALLOWED_ORIGIN_REGEX,
@@ -65,6 +67,14 @@ def presets() -> dict[str, Any]:
             "fonts": subtitles.FONT_FILES, "luts": ae_color.list_luts(),
             "autoedit_defaults": ae_pipeline.DEFAULTS,
             "whisper_models": ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]}
+
+
+@app.get("/api/lan")
+def lan_info(request: Request) -> dict[str, Any]:
+    """Link + QR code para abrir no celular. So o proprio PC ve o codigo."""
+    if not lan.is_local(request):
+        raise HTTPException(403, "Disponivel so no PC")
+    return lan.info()
 
 
 # ------------------------------------------------------------------ midias
@@ -304,7 +314,11 @@ if config.FRONTEND_DIST.exists():
 def run() -> None:
     import uvicorn
 
-    print(f"\n  ClipForge rodando em http://{config.HOST}:{config.PORT}\n")
+    print(f"\n  ClipForge rodando em http://127.0.0.1:{config.PORT}\n")
+    if lan.enabled():
+        i = lan.info()
+        print(f"  MODO CELULAR ligado. No celular (mesmo Wi-Fi), abra: http://{i['ip']}:{config.PORT}")
+        print(f"  Codigo de acesso: {i['key']}   (ou leia o QR code no Painel do ClipForge)\n")
     uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="info")
 
 

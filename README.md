@@ -30,6 +30,17 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 - Os últimos cortes continuam na tela depois de recarregar a página.
 - `iniciar.bat` recompila a interface sozinho, então atualizações entram ao abrir.
 
+## Usar pelo celular (Wi-Fi de casa)
+
+1. No PC, abra `scripts\iniciar-celular.bat` (em vez do `iniciar.bat`).
+2. Na primeira vez o Windows pergunta se o Python pode usar a rede: marque **Redes privadas** e clique em **Permitir**.
+3. No Painel do ClipForge aparece um **QR code**. Aponte a câmera do celular (no mesmo Wi-Fi) e pronto.
+   Também dá para abrir `http://IP-DO-PC:8000` e digitar o código de 6 letras.
+
+O celular envia o vídeo, escolhe as opções e baixa os cortes; o processamento acontece no PC.
+Só aparelhos com o código entram (fica salvo em `data\codigo_celular.txt`; apague o arquivo para gerar outro).
+O site da Vercel no celular não consegue falar com o motor do PC, então use o link do QR code.
+
 ## Versão online (Vercel + Supabase)
 
 A interface também pode ser publicada na Vercel e usar o Supabase para login e histórico. O processamento continua no seu PC: a Vercel não roda FFmpeg nem Whisper (limites de tempo e tamanho das funções), então o site publicado conversa com o motor local em `http://127.0.0.1:8000`.
