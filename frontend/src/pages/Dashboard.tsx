@@ -26,8 +26,8 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
   ]
 
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-5 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         {modules.map((m) => (
           <button key={m.id} onClick={() => go(m.id)} className="glass glass-hud group p-6 text-left transition hover:-translate-y-1">
             <m.icon className="h-8 w-8 text-cyan-300 transition group-hover:drop-shadow-[0_0_12px_rgba(34,211,238,.9)]" />
@@ -36,7 +36,7 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
           </button>
         ))}
       </div>
-      <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[320px_1fr]">
         <Card title="Sistema" icon={<Cpu className="h-5 w-5" />}>
           {!health ? <p className="text-sm text-slate-400">Verificando...</p> : (
             <ul className="grid gap-2 text-sm">
