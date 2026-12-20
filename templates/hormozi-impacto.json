@@ -1,0 +1,22 @@
+{
+  "id": "hormozi-impacto",
+  "name": "Hormozi / Impacto",
+  "category": "Impacto",
+  "description": "Caixa alta gigante, palavra ativa explode em amarelo, punch-in a cada frase forte.",
+  "tags": ["pop", "punch-in", "gancho"],
+  "accent": "#FFE600",
+  "reframe": "auto",
+  "caption": {
+    "font": "Montserrat Black", "size": 96, "bold": true, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#FFE600", "outline_color": "#000000", "outline": 8, "shadow": 4,
+    "box": false, "position": "bottom", "margin_v": 28, "margin_h": 7,
+    "animation": "pop", "words_per_block": 3, "max_chars": 18, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "punch", "intensity": 1.0, "interval": 3.0},
+    "transition": {"type": "flash", "intensity": 0.5},
+    "progress_bar": {"enabled": false, "color": "#FFE600", "height": 14, "position": "bottom"},
+    "hook": {"enabled": true, "text": "auto", "duration": 3.0, "style": "box", "bg": "#FFE600",
+             "color": "#000000", "font": "Montserrat Black", "size": 62, "position_v": 10, "uppercase": true}
+  }
+}

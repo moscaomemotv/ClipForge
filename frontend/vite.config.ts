@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    fs: { allow: ['..'] },   // templates/*.json da raiz entram no bundle como reserva
     proxy: { '/api': api, '/files': api },
   },
 })

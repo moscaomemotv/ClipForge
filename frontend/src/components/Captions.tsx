@@ -38,8 +38,21 @@ export function CaptionOverlay({ videoRef, blocks, style, videoW, videoH }: {
   if (!block || !box.w) return null
   const k = box.h / videoH
   const scale = (Math.min(videoW, videoH) / 1080) * k
+  return (
+    <div className="pointer-events-none absolute" style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
+      <CaptionText block={block} t={t} style={style} scale={scale} />
+    </div>
+  )
+}
+
+/** Desenha um bloco de legenda no tempo t (mesmas regras do ASS). scale = px de tela por px de video 1080. */
+export function CaptionText({ block, t, style, scale, blockKey }: {
+  block: { s: number; e: number; words: { w: string; s: number; e: number; emph?: boolean }[] }
+  t: number; style: Style; scale: number; blockKey?: string | number
+}) {
   const size = style.size * scale
   const outline = style.outline * scale
+  const glow = (style.glow ?? 0) * scale
   const anim = style.animation
   let words = block.words
   let activeIdx = -1
@@ -51,40 +64,44 @@ export function CaptionOverlay({ videoRef, blocks, style, videoW, videoH }: {
     pos === 'top' ? { top: `${style.margin_v}%` }
       : pos === 'middle' ? { top: '50%', transform: 'translateY(-50%)' }
         : { bottom: `${style.margin_v}%` }
+  const shadows: string[] = []
+  if (glow > 0) shadows.push(`0 0 ${glow * 1.5}px ${style.outline_color}`, `0 0 ${glow * 3}px ${style.outline_color}`)
+  if (style.shadow) shadows.push(`${style.shadow * scale}px ${style.shadow * scale}px 0 rgba(0,0,0,.6)`)
+  const enter = anim === 'pop' ? 'cf-pop .18s ease-out' : anim === 'fade' ? 'cf-fade .12s ease-out' : undefined
 
   return (
-    <div className="pointer-events-none absolute" style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
-      <div className="absolute left-0 right-0 flex justify-center" style={{ ...posStyle, padding: `0 ${style.margin_h}%` }}>
-        <div style={{
-          fontFamily: `"${style.font}"`, fontSize: size, fontWeight: style.bold ? 800 : 400, lineHeight: 1.15,
-          textAlign: 'center', textTransform: style.uppercase ? 'uppercase' : 'none', color: style.primary,
-          WebkitTextStroke: style.box ? undefined : `${outline * 2}px ${style.outline_color}`,
-          paintOrder: 'stroke fill',
-          textShadow: style.shadow ? `${style.shadow * scale}px ${style.shadow * scale}px 0 rgba(0,0,0,.6)` : undefined,
-          background: style.box ? hexA(style.box_color, style.box_opacity) : undefined,
-          padding: style.box ? `${size * 0.15}px ${size * 0.35}px` : undefined, borderRadius: style.box ? size * 0.2 : 0,
-          maxWidth: '100%',
-        }}>
-          {words.map((w, i) => {
-            const realIdx = anim === 'word' ? activeIdx : i
-            const active = realIdx === activeIdx
-            let color: string | undefined
-            if (anim === 'karaoke') color = t >= w.s ? style.highlight : style.primary
-            else if ((anim === 'highlight' || anim === 'pop') && active) color = style.highlight
-            if (w.emph) color = style.highlight
-            const pop = anim === 'pop' && active
-            return (
-              <span key={i} style={{ color, display: 'inline-block', transform: pop ? 'scale(1.12)' : undefined,
-                transition: 'transform .08s', margin: `0 ${size * 0.12}px` }}>{w.w}</span>
-            )
-          })}
-        </div>
+    <div className="absolute left-0 right-0 flex justify-center" style={{ ...posStyle, padding: `0 ${style.margin_h}%` }}>
+      <div key={blockKey ?? block.s} style={{
+        fontFamily: `"${style.font}"`, fontSize: size, fontWeight: style.bold ? 800 : 400, lineHeight: 1.15,
+        textAlign: 'center', textTransform: style.uppercase ? 'uppercase' : 'none', color: style.primary,
+        WebkitTextStroke: style.box || !outline ? undefined : `${outline * 2}px ${style.outline_color}`,
+        paintOrder: 'stroke fill',
+        textShadow: shadows.length ? shadows.join(',') : undefined,
+        background: style.box ? hexA(style.box_color, style.box_opacity) : undefined,
+        padding: style.box ? `${size * 0.15}px ${size * 0.35}px` : undefined, borderRadius: style.box ? size * 0.2 : 0,
+        maxWidth: '100%', animation: enter,
+      }}>
+        {words.map((w, i) => {
+          const realIdx = anim === 'word' ? activeIdx : i
+          const active = realIdx === activeIdx
+          let color: string | undefined
+          if (anim === 'karaoke') color = t >= w.s ? style.highlight : style.primary
+          else if ((anim === 'highlight' || anim === 'pop') && active) color = style.highlight
+          if (w.emph) color = style.highlight
+          const pop = anim === 'pop' && active
+          return (
+            <span key={anim === 'word' ? `w${activeIdx}` : i} style={{ color, display: 'inline-block',
+              transform: pop ? 'scale(1.12)' : undefined, transition: 'transform .08s, color .06s',
+              animation: anim === 'word' ? 'cf-word .15s ease-out' : undefined,
+              margin: `0 ${size * 0.16}px` }}>{w.w}</span>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-function hexA(hex: string, a: number) {
+export function hexA(hex: string, a: number) {
   const h = hex.replace('#', '')
   const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16)
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`

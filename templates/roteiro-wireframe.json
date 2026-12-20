@@ -1,0 +1,27 @@
+{
+  "id": "roteiro-wireframe",
+  "name": "Roteiro / Wireframe",
+  "category": "Motion",
+  "description": "Card escuro minimalista com linhas de texto simuladas (skeleton UI) que acendem conforme a fala avança. Apresentador embaixo.",
+  "tags": ["skeleton", "card", "clean"],
+  "accent": "#22D3EE",
+  "reframe": "auto",
+  "layout": {"video": {"x": 0, "y": 900, "w": 1080, "h": 1020, "radius": 0}},
+  "layers": [
+    {"type": "darkGrid", "grid": "#22D3EE", "gridOpacity": 0.07, "cell": 64, "glow": "#0E7490"},
+    {"type": "scriptCard", "x": 90, "y": 150, "w": 900, "h": 640, "lines": 8, "title": "ROTEIRO", "accent": "#22D3EE"}
+  ],
+  "caption": {
+    "font": "Poppins", "size": 60, "bold": true, "uppercase": false,
+    "primary": "#FFFFFF", "highlight": "#22D3EE", "outline_color": "#000000", "outline": 0, "shadow": 0,
+    "box": true, "box_color": "#05070D", "box_opacity": 0.75, "position": "bottom", "margin_v": 22, "margin_h": 8,
+    "animation": "highlight", "words_per_block": 4, "max_chars": 24, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "push", "intensity": 0.4, "interval": 6.0},
+    "transition": {"type": "none", "intensity": 0.0},
+    "progress_bar": {"enabled": false, "color": "#22D3EE", "height": 6, "position": "bottom"},
+    "hook": {"enabled": false, "text": "auto", "duration": 3.0, "style": "plain", "bg": "#000000",
+             "color": "#FFFFFF", "font": "Poppins", "size": 50, "position_v": 9, "uppercase": false}
+  }
+}

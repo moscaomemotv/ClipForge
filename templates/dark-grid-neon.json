@@ -1,0 +1,28 @@
+{
+  "id": "dark-grid-neon",
+  "name": "Dark Grid Neon",
+  "category": "Motion",
+  "description": "Fundo preto com grid, câmera num card arredondado embaixo, título sans + serifada itálica com glow roxo e ícones neon pulsando.",
+  "tags": ["grid", "ícones neon", "título misto"],
+  "accent": "#8B5CF6",
+  "reframe": "auto",
+  "layout": {"video": {"x": 60, "y": 1030, "w": 960, "h": 800, "radius": 48, "border": "#8B5CF6"}},
+  "layers": [
+    {"type": "darkGrid", "grid": "#7C3AED", "gridOpacity": 0.16, "cell": 60, "glow": "#7C3AED"},
+    {"type": "neonTitle", "text": "auto", "y": 140, "size": 78, "serifColor": "#DDD6FE", "glow": "#8B5CF6"},
+    {"type": "neonIcons", "icons": ["brain", "cycle", "arrow", "bolt"], "y": 450, "size": 300, "color": "#C4B5FD", "glow": "#7C3AED", "every": 2.8}
+  ],
+  "caption": {
+    "font": "Montserrat Black", "size": 76, "bold": true, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#C4B5FD", "outline_color": "#7C3AED", "outline": 2, "shadow": 0,
+    "box": false, "position": "bottom", "margin_v": 48, "margin_h": 8,
+    "animation": "pop", "words_per_block": 2, "max_chars": 16, "glow": 6
+  },
+  "motion": {
+    "zoom": {"mode": "pulse", "intensity": 0.4, "interval": 3.5},
+    "transition": {"type": "none", "intensity": 0.0},
+    "progress_bar": {"enabled": false, "color": "#8B5CF6", "height": 8, "position": "bottom"},
+    "hook": {"enabled": false, "text": "auto", "duration": 3.0, "style": "glow", "bg": "#8B5CF6",
+             "color": "#FFFFFF", "font": "Montserrat Black", "size": 60, "position_v": 9, "uppercase": true}
+  }
+}

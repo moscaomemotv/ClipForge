@@ -18,6 +18,7 @@ MODELS_DIR = Path(os.getenv("CLIPFORGE_MODELS_DIR", ROOT_DIR / "models")).resolv
 ASSETS_DIR = ROOT_DIR / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 LUTS_DIR = ASSETS_DIR / "luts"
+TEMPLATES_DIR = Path(os.getenv("CLIPFORGE_TEMPLATES_DIR", ROOT_DIR / "templates")).resolve()
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 
 FFMPEG = os.getenv("CLIPFORGE_FFMPEG", "ffmpeg")
@@ -44,5 +45,5 @@ ALLOWED_ORIGIN_REGEX = os.getenv("CLIPFORGE_ALLOWED_ORIGIN_REGEX", r"https://([a
 HOST = os.getenv("CLIPFORGE_HOST", "127.0.0.1")
 PORT = int(os.getenv("CLIPFORGE_PORT", "8000"))
 
-for d in (DATA_DIR, MEDIA_DIR, OUTPUT_DIR, MODELS_DIR, FONTS_DIR, LUTS_DIR):
+for d in (DATA_DIR, MEDIA_DIR, OUTPUT_DIR, MODELS_DIR, FONTS_DIR, LUTS_DIR, TEMPLATES_DIR):
     d.mkdir(parents=True, exist_ok=True)

@@ -4,9 +4,20 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 | Módulo | O que faz |
 | --- | --- |
-| **Cortes Automáticos** | Link do YouTube ou vídeo longo → transcrição por palavra → nota de "potencial viral" → cortes 9:16 seguindo o rosto, com legenda dinâmica e áudio em -14 LUFS. |
+| **Cortes Automáticos** | Link do YouTube ou vídeo longo → transcrição por palavra → nota de "potencial viral" → cortes 9:16 seguindo o rosto (ou split de podcast), com **galeria de templates visuais** (legenda + punch-in, flash, barra de progresso e gancho no topo, com preview ao vivo) e áudio em -14 LUFS. |
 | **Legendagem** | Transcrição PT-BR por palavra, editor visual (texto, destaque, fonte, cor, pop/karaokê, posição segura) e exportação MP4 legendado, .SRT, .VTT e .ASS. |
 | **Auto-Editor** | Corta silêncios com micro-fades, corrige exposição/contraste/balanço de branco/saturação, aplica LUT, zooms nos jump cuts e em frases de ênfase, vinheta, nitidez, título animado e master de áudio (passa-alta, redução de ruído, EQ vocal, compressor, de-esser, loudnorm -14 LUFS em 2 passes). |
+
+### Motion graphics, marcas e revisão (v0.4)
+
+- **Galeria de templates** (aba Cortes): 10 estilos prontos em `templates/*.json`, preview 9:16 ao vivo e ajustes rápidos. Os templates da categoria *Motion* (Dark Grid Neon, Gráfico de Metas, Split Duplo + Lista, Roteiro / Wireframe) usam o motor **Remotion**: os mesmos componentes React aparecem no preview e são renderizados como camada transparente que o FFmpeg compõe sobre o vídeo (o encoder AMD continua sendo usado).
+- **Zona segura**: no preview, guias das áreas cobertas pelos botões do Reels, TikTok e Shorts, com aviso se a legenda ou o gancho ficarem embaixo delas.
+- **Perfis de Marca** (menu Marcas): cores, fonte, logo como marca d'água e volume (LUFS) por canal/cliente, aplicados em 1 clique na galeria.
+- **Revisão rápida** (botão Revisar em cada corte): checklist automático pré-post (1080x1920, FPS, -14 LUFS, pico, tela preta no início/fim, silêncio no começo) e comparação de áudio Original x Masterizado.
+
+O Remotion é gratuito para uso individual e empresas de até 3 pessoas (licença em remotion.dev/license). Na primeira vez ele baixa um Chrome headless (~100 MB); o `instalar.bat` já faz isso.
+
+Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Instalar (uma vez)
 
@@ -18,6 +29,7 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 - `scripts\iniciar.bat` abre o ClipForge em http://127.0.0.1:8000.
 - `scripts\transcrever.bat` (arraste um vídeo em cima) gera só a transcrição em JSON.
+- `scripts\referencia.bat` (arraste um vídeo de referência) extrai frames e uma folha de contato para clonar o estilo num template novo. Veja [templates/README.md](templates/README.md).
 - `scripts\testar.bat` roda os testes ponta a ponta com um vídeo sintético.
 - `scripts\dev.bat` abre o modo desenvolvimento (API com auto-reload + Vite com hot reload).
 

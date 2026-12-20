@@ -1,0 +1,22 @@
+{
+  "id": "vsl-dinamica",
+  "name": "VSL Dinâmica",
+  "category": "Vendas",
+  "description": "Ritmo de anúncio: 2 palavras por vez, destaque verde-dinheiro, punch-ins frequentes com flash e barra grossa.",
+  "tags": ["vendas", "punch forte", "barra"],
+  "accent": "#22FF88",
+  "reframe": "auto",
+  "caption": {
+    "font": "Montserrat Black", "size": 104, "bold": true, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#22FF88", "outline_color": "#000000", "outline": 9, "shadow": 5,
+    "box": false, "position": "middle", "margin_v": 0, "margin_h": 6,
+    "animation": "highlight", "words_per_block": 2, "max_chars": 14, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "punch", "intensity": 1.4, "interval": 2.2},
+    "transition": {"type": "flash", "intensity": 0.7},
+    "progress_bar": {"enabled": true, "color": "#22FF88", "height": 18, "position": "bottom"},
+    "hook": {"enabled": true, "text": "auto", "duration": 3.0, "style": "box", "bg": "#FFFFFF",
+             "color": "#000000", "font": "Montserrat Black", "size": 60, "position_v": 9, "uppercase": true}
+  }
+}
