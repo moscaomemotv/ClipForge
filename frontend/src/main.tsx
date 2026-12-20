@@ -8,3 +8,8 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// app instalavel (PWA): so funciona em https (Vercel) ou no proprio PC (localhost)
+if ('serviceWorker' in navigator && import.meta.env.PROD && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}
