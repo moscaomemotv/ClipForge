@@ -27,13 +27,13 @@ O app agora tem 3 áreas no menu: **YouTube**, **Redes Sociais** e **Ferramentas
 | **YouTube > Shorts** | Cortes verticais do vídeo longo com título `#Shorts`, prontos para publicar no canal. |
 | **YouTube > Thumbnails** | Escolhe os quadros com rosto mais nítido e monta 3 layouts 1280×720 (rosto + texto gigante + seta, faixa amarela, selo com número). Com o pacote opcional `rembg` (`cd backend && uv pip install "rembg[cpu]"`) a pessoa é recortada com contorno branco. |
 | **YouTube > Canal** | Vincula o canal (OAuth do Google). |
-| **Redes Sociais** | Vincula Instagram e TikTok (Facebook usa a mesma conexão da Meta; Kwai é exportação manual) e gera um **pacote de cortes por rede**: duração dentro do limite de cada uma, legenda do post no tamanho certo, hashtags e chamada. Publica Reels no Instagram e vídeos no TikTok. |
+| **Redes Sociais** | Uma página para cada rede (Instagram, TikTok, Facebook, Kwai) com o vínculo da conta e a geração de vídeos só daquela rede, mais "Todas as redes" para gerar o pacote completo. Vincula Instagram e TikTok (Facebook usa a mesma conexão da Meta; Kwai é exportação manual) e gera um **pacote de cortes por rede**: duração dentro do limite de cada uma, legenda do post no tamanho certo, hashtags e chamada. Publica Reels no Instagram e vídeos no TikTok. |
 
 Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
 
 #### Login e proteção dos dados
 
-- Login com **Google**, **Apple**, **telefone (SMS)** ou **código por e-mail**, pelo Supabase Auth.
+- Login com **Google**, **Apple**, **telefone (SMS)**, **código por e-mail** ou com uma rede social (**Instagram/Facebook** pela conta Meta, **TikTok** e **X**), pelo Supabase Auth. Entrar com uma rede só cria a conta no ClipForge; publicar nela exige vincular na área Redes Sociais. O Kwai não oferece login para outros apps.
 - Todo o login passa pelo motor no seu PC. O navegador recebe só um **cookie httpOnly** com um id aleatório: o JavaScript da página não consegue ler, e no banco local fica apenas o hash dele.
 - Tokens do Supabase, Google/YouTube, Meta e TikTok ficam **criptografados** (Fernet/AES) em `data/clipforge.db`, com a chave em `data/.secret_key` ou `CLIPFORGE_SECRET_KEY`. Nenhum segredo vai para o frontend ou para o GitHub.
 - No Supabase, as tabelas usam **RLS**: cada conta só lê e altera os próprios dados.
@@ -48,6 +48,8 @@ Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx
    - Sign In / Providers > **Google**: cole o Client ID/Secret de um OAuth do Google (pode ser o mesmo projeto do YouTube) e, no Google, autorize o retorno `https://bttoirfzknegonvzxxtg.supabase.co/auth/v1/callback`.
    - **Apple**: precisa da conta Apple Developer (US$ 99/ano): Services ID, Team ID, Key ID e a chave .p8.
    - **Phone**: escolha um provedor de SMS (Twilio, MessageBird, Vonage ou Textlocal) e cole as credenciais.
+   - **Facebook** (vale para quem usa Instagram) e **X / Twitter (OAuth 2.0)**: providers nativos; cole App ID/Secret (Meta) e Client ID/Secret (X) e cadastre o retorno `https://bttoirfzknegonvzxxtg.supabase.co/auth/v1/callback` nos apps.
+   - **TikTok**: Sign In / Providers > New Provider > Manual configuration, identificador `custom:tiktok`, authorize `https://www.tiktok.com/v2/auth/authorize/`, token `https://open.tiktokapis.com/v2/oauth/token/`, userinfo `https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url`, escopo `user.info.basic`. O TikTok usa nomes de parâmetro próprios (`client_key`), então pode exigir ajuste; se não funcionar, o login por TikTok fica apagado e o vínculo para publicar continua funcionando.
    - **E-mail com código**: em Email Templates > Magic Link, inclua `{{ .Token }}` no texto para o código de 6 dígitos aparecer no e-mail.
 3. **YouTube**: no Google Cloud Console, ative a YouTube Data API v3, crie um ID OAuth "Aplicativo da Web" com o redirect `http://127.0.0.1:8000/accounts/callback/google` e cole no `.env`. Enquanto o app do Google não passar pela verificação, os vídeos enviados pela API ficam **privados** e a cota é de ~6 uploads por dia.
 4. **Instagram**: conta Profissional (Criador ou Empresa) ligada a uma Página do Facebook + app na Meta for Developers com Facebook Login for Business e as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Redirect: `http://127.0.0.1:8000/accounts/callback/meta`. Para outras pessoas usarem, a Meta exige revisão do app.

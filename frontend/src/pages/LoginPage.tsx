@@ -22,6 +22,13 @@ function AppleIcon() {
   )
 }
 
+const SOCIAL = [
+  { id: 'facebook', label: 'Instagram / Facebook', badge: 'IG', title: 'Entrar com a conta Meta (Instagram/Facebook)',
+    bg: 'linear-gradient(135deg,#833ab4,#e1306c 50%,#1877f2)' },
+  { id: 'tiktok', label: 'TikTok', badge: 'TT', title: 'Entrar com o TikTok', bg: 'linear-gradient(135deg,#111,#25f4ee33)' },
+  { id: 'x', label: 'X', badge: 'X', title: 'Entrar com o X (Twitter)', bg: '#000' },
+]
+
 export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: User) => void }) {
   const [mode, setMode] = useState<'phone' | 'email'>('phone')
   const [value, setValue] = useState('')
@@ -75,6 +82,17 @@ export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: Us
                 className={`btn w-full !bg-black !text-white ring-1 ring-white/20 hover:!bg-neutral-900 ${p.apple === false ? 'pointer-events-none opacity-40' : ''}`}>
                 <AppleIcon />Continuar com Apple
               </a>
+              <p className="mt-1 text-center text-[11px] uppercase tracking-widest text-slate-500">ou crie sua conta com uma rede social</p>
+              <div className="grid grid-cols-3 gap-2">
+                {SOCIAL.map((s) => (
+                  <a key={s.id} href={api.loginUrl(s.id)} title={s.title}
+                    className={`btn !px-2 text-xs text-white ring-1 ring-white/15 hover:brightness-110 ${p[s.id] === false ? 'pointer-events-none opacity-40' : ''}`}
+                    style={{ background: s.bg }}>
+                    <span className="font-hud text-base tracking-wider">{s.badge}</span>{s.label}
+                  </a>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-500">Instagram entra pela conta Meta (Facebook). O Kwai não oferece login para outros apps. Entrar com uma rede só cria sua conta no ClipForge; para publicar nela, vincule depois na área Redes Sociais.</p>
               {(p.google === false || p.apple === false) && (
                 <p className="text-[11px] text-slate-500">Botões apagados ainda não foram ativados no Supabase (veja o README).</p>
               )}

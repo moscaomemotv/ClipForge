@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
-  Share2, Wand, Wrench, SquarePlay } from 'lucide-react'
+  Share2, Wand, Wrench, SquarePlay, Camera as Instagram, Music2, ThumbsUp, Flame } from 'lucide-react'
 import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
 import { setCloudUser } from './lib/cloud'
 import { LoginPage } from './pages/LoginPage'
@@ -17,7 +17,7 @@ import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
 import { BrandsPage } from './pages/BrandsPage'
 
-export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social'
+export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
   | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
 type Area = 'youtube' | 'social' | 'tools'
 
@@ -32,7 +32,11 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'shorts', label: 'Shorts', icon: Scissors, area: 'youtube' },
   { id: 'thumbs', label: 'Thumbnails', icon: ImageIcon, area: 'youtube' },
   { id: 'channel', label: 'Canal', icon: Link2, area: 'youtube' },
-  { id: 'social', label: 'Redes', icon: Share2, area: 'social' },
+  { id: 'social', label: 'Todas as redes', icon: Share2, area: 'social' },
+  { id: 'instagram', label: 'Instagram', icon: Instagram, area: 'social' },
+  { id: 'tiktok', label: 'TikTok', icon: Music2, area: 'social' },
+  { id: 'facebook', label: 'Facebook', icon: ThumbsUp, area: 'social' },
+  { id: 'kwai', label: 'Kwai', icon: Flame, area: 'social' },
   { id: 'home', label: 'Painel', icon: LayoutDashboard, area: 'tools' },
   { id: 'clips', label: 'Cortes', icon: Scissors, area: 'tools' },
   { id: 'captions', label: 'Legendas', icon: Captions, area: 'tools' },
@@ -161,6 +165,9 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {page === 'thumbs' && <ThumbnailsPage />}
         {page === 'channel' && <AccountsPanel only={['youtube']} title="Canal do YouTube" platforms={platforms} reload={reloadAccounts} />}
         {page === 'social' && <SocialPage platforms={platforms} reload={reloadAccounts} />}
+        {(['instagram', 'tiktok', 'facebook', 'kwai'] as const).map((net) => page === net && (
+          <SocialPage key={net} platforms={platforms} reload={reloadAccounts} fixed={[net]} />
+        ))}
         {page === 'home' && <Dashboard go={setPage} />}
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}

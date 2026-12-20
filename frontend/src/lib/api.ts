@@ -94,7 +94,7 @@ export const api = {
   verifyCode: (target: { phone?: string; email?: string }, code: string) =>
     req<{ ok: boolean; user: User }>('POST', '/auth/verify', { ...target, code }),
   logout: () => req('POST', '/auth/logout'),
-  loginUrl: (provider: 'google' | 'apple') => engine(`/auth/login/${provider}?next=${encodeURIComponent('/' + location.hash)}`),
+  loginUrl: (provider: string) => engine(`/auth/login/${provider}?next=${encodeURIComponent('/' + location.hash)}`),
 
   // redes e YouTube
   accounts: () => req<{ platforms: Platform[] }>('GET', '/api/accounts'),

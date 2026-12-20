@@ -136,6 +136,9 @@ def test_auth_guard_and_csrf(monkeypatch):
         assert cl.get("/api/media").status_code == 200
         assert cl.get("/auth/me").json()["user"]["id"] == "u1"
         assert cl.get("/auth/login/github").status_code == 404
+        loc = cl.get("/auth/login/tiktok", follow_redirects=False).headers["location"]
+        assert "provider=custom%3Atiktok" in loc and "code_challenge=" in loc
+        assert "provider=facebook" in cl.get("/auth/login/facebook", follow_redirects=False).headers["location"]
 
 
 def test_accounts_need_keys():

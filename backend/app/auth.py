@@ -32,7 +32,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 COOKIE = "cf_session"
 PKCE_COOKIE = "cf_pkce"
-OAUTH_PROVIDERS = ("google", "apple")
+# Entrar no ClipForge (so criar/abrir a conta). Facebook cobre o Instagram (mesma conta Meta);
+# TikTok entra como provedor OAuth personalizado do Supabase ("custom:tiktok"). Kwai nao tem login publico.
+OAUTH_PROVIDERS = {"google": "google", "apple": "apple", "facebook": "facebook", "x": "x",
+                   "tiktok": "custom:tiktok"}
 _settings_cache: dict[str, Any] = {"t": 0.0, "data": None}
 _otp_limit = security.RateLimiter(5, 60)
 _verify_limit = security.RateLimiter(10, 300)
@@ -92,10 +95,14 @@ def provider_settings() -> dict[str, bool]:
     if _settings_cache["data"] is None or now - _settings_cache["t"] > 300:
         try:
             ext = _sb("GET", "/settings").get("external", {})
-            _settings_cache["data"] = {k: bool(ext.get(k)) for k in ("google", "apple", "phone", "email")}
+            data = {k: bool(ext.get(k)) for k in ("google", "apple", "facebook", "phone", "email")}
+            data["x"] = bool(ext.get("x") or ext.get("twitter"))
+            # provedores personalizados nem sempre aparecem em /settings: deixa o botao ativo
+            data["tiktok"] = bool(ext.get("custom:tiktok", True))
+            _settings_cache["data"] = data
         except AuthError as e:
             log.warning("Nao consegui ler /settings do Supabase: %s", e)
-            _settings_cache["data"] = {"google": True, "apple": True, "phone": True, "email": True}
+            _settings_cache["data"] = {k: True for k in ("google", "apple", "facebook", "x", "tiktok", "phone", "email")}
         _settings_cache["t"] = now
     return dict(_settings_cache["data"])
 
@@ -216,7 +223,7 @@ def login(provider: str, request: Request, next: str | None = None) -> Response:
     if not config.AUTH_ENABLED:
         raise HTTPException(400, "Login desligado")
     verifier, challenge = security.pkce_pair()
-    q = urlencode({"provider": provider, "redirect_to": f"{base_url(request)}/auth/callback",
+    q = urlencode({"provider": OAUTH_PROVIDERS[provider], "redirect_to": f"{base_url(request)}/auth/callback",
                    "code_challenge": challenge, "code_challenge_method": "s256"})
     resp = RedirectResponse(f"{config.SUPABASE_URL}/auth/v1/authorize?{q}", status_code=302)
     payload = json.dumps({"v": verifier, "n": _safe_next(next)})

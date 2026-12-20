@@ -30,6 +30,8 @@ export function SocialPage({ platforms, reload, fixed }: { platforms: Platform[]
   })
   useEffect(() => { api.networks().then(setNets).catch(() => {}) }, [])
   const r = job.job?.status === 'done' ? job.job.result : null
+  // pagina de uma rede so (Instagram, TikTok...): YouTube Shorts tem a propria pagina na area YouTube
+  const single = fixed && fixed.length === 1 && fixed[0] !== 'youtube' ? fixed[0] : null
   const toggle = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id])
 
   async function run() {
@@ -43,8 +45,20 @@ export function SocialPage({ platforms, reload, fixed }: { platforms: Platform[]
   return (
     <div className="grid gap-5">
       {!fixed && <AccountsPanel only={['instagram', 'tiktok', 'facebook', 'kwai']} title="Suas redes" platforms={platforms} reload={reload} />}
+      {single && (
+        <>
+          <div className="glass flex items-center gap-4 p-4">
+            <NetBadge id={single} size={44} />
+            <div className="min-w-0">
+              <p className="font-hud text-3xl tracking-wide">{nets[single]?.label ?? single}</p>
+              <p className="text-sm text-slate-400">{nets[single]?.tip} {nets[single] && `Duração máxima: ${Math.round(nets[single].max_dur / 60 * 10) / 10} min.`}</p>
+            </div>
+          </div>
+          <AccountsPanel only={[single]} title={`Conta do ${nets[single]?.label ?? single}`} platforms={platforms} reload={reload} />
+        </>
+      )}
 
-      <Card title={fixed ? 'Shorts a partir do vídeo longo' : 'Gerar conteúdo para as redes'} icon={<Film className="h-5 w-5" />}>
+      <Card title={single ? `Gerar vídeos para o ${nets[single]?.label ?? single}` : fixed ? 'Shorts a partir do vídeo longo' : 'Gerar conteúdo para as redes'} icon={<Film className="h-5 w-5" />}>
         <MediaPicker selected={media} onSelect={(m) => { setMedia(m); setUrl('') }} hint="Vídeo longo, live ou podcast" />
         <div className="mt-3 flex items-center gap-2">
           <LinkIcon className="h-4 w-4 text-slate-500" />
@@ -85,7 +99,7 @@ export function SocialPage({ platforms, reload, fixed }: { platforms: Platform[]
         </Card>
       </div>
 
-      <div><button className="btn btn-primary !px-6 !py-3" disabled={(!media && !url) || !chosen.length || job.running} onClick={run}><Rocket className="h-5 w-5" />Gerar {fixed ? 'Shorts' : 'pacote para as redes'}</button></div>
+      <div><button className="btn btn-primary !px-6 !py-3" disabled={(!media && !url) || !chosen.length || job.running} onClick={run}><Rocket className="h-5 w-5" />Gerar {single ? `vídeos para o ${nets[single]?.label ?? single}` : fixed ? 'Shorts' : 'pacote para as redes'}</button></div>
       <ErrorNote error={error} />
       <JobBar job={job.job} />
 
