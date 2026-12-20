@@ -57,14 +57,26 @@ const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', voice:
 
 export default function App() {
   const [auth, setAuth] = useState<AuthConfig | null>(null)
-  const loadAuth = useCallback(() => api.authConfig().then((c) => { setAuth(c); setCloudUser(c.enabled, c.user) })
-    .catch(() => setAuth({ enabled: false, providers: {}, user: null })), [])
+  // Site publicado (Vercel) sem resposta do motor: NAO da para saber se o login esta ligado,
+  // entao mostra a tela de conexao em vez de abrir o app como se fosse "sem login".
+  const [unreachable, setUnreachable] = useState(false)
+  const loadAuth = useCallback(() => api.authConfig().then((c) => { setUnreachable(false); setAuth(c); setCloudUser(c.enabled, c.user) })
+    .catch(() => {
+      if (engineBase() !== '') { setUnreachable(true); setAuth(null) }
+      else setAuth({ enabled: false, providers: {}, user: null })
+    }), [])
   useEffect(() => { loadAuth() }, [loadAuth])
+  useEffect(() => {
+    if (!unreachable) return
+    const t = setInterval(loadAuth, 3000)
+    return () => clearInterval(t)
+  }, [unreachable, loadAuth])
   useEffect(() => {
     window.addEventListener(LOGIN_EVENT, loadAuth)
     return () => window.removeEventListener(LOGIN_EVENT, loadAuth)
   }, [loadAuth])
 
+  if (unreachable) return <EngineConnect />
   if (!auth) return null
   if (auth.enabled && !auth.user) {
     return <LoginPage cfg={auth} onLogged={(user) => { setAuth({ ...auth, user }); setCloudUser(true, user) }} />
@@ -211,6 +223,39 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
           </button>
         ))}
       </nav>
+    </div>
+  )
+}
+
+/** Site da Vercel antes de achar o motor do PC: nada funciona sem ele, entao nao mostra o app. */
+function EngineConnect() {
+  const [url, setUrl] = useState(engineBase())
+  return (
+    <div className="relative z-10 grid min-h-full place-items-center p-4">
+      <div className="glass glass-hud w-full max-w-lg p-7 text-sm text-slate-300">
+        <div className="mb-5 flex items-center gap-3">
+          <img src="/logo.svg" className="h-12 w-12" />
+          <div>
+            <p className="font-hud text-3xl leading-none tracking-widest neon-text">CLIPFORGE</p>
+            <p className="text-xs text-slate-400">Procurando o motor no seu PC...</p>
+          </div>
+        </div>
+        <p>Este site é só a interface. Login, vídeos e processamento ficam no motor do seu PC.</p>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-slate-300">
+          <li>No PC, abra <code className="font-mono">scripts\iniciar.bat</code> e espere a janela preta mostrar o endereço.</li>
+          <li>Se o Chrome perguntar sobre acessar dispositivos da rede local, clique em <b>Permitir</b>.</li>
+          <li>Esta página conecta sozinha e pede o login.</li>
+        </ol>
+        <p className="mt-3 text-xs text-slate-400">
+          Firefox, Safari, Brave e janela anônima bloqueiam essa conexão: neles, use{' '}
+          <a className="underline" href={engineBase() + '/'}>{engineBase()}</a> direto. No celular, use o QR code do Painel.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="label">Endereço do motor</span>
+          <input className="field !w-56 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button className="btn btn-ghost !py-1" onClick={() => { setEngineBase(url); location.reload() }}>Salvar</button>
+        </div>
+      </div>
     </div>
   )
 }
