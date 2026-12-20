@@ -42,6 +42,15 @@ export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: Us
   const target = mode === 'phone' ? { phone: value } : { email: value }
   const [viaLink, setViaLink] = useState(false)
 
+  // Site da Vercel: o login e feito no motor do PC (outra aba); esta pagina percebe e entra sozinha.
+  useEffect(() => {
+    if (!remote) return
+    const t = setInterval(() => {
+      api.authConfig().then((c) => { if (c.user) onLogged(c.user) }).catch(() => {})
+    }, 2500)
+    return () => clearInterval(t)
+  }, [remote])
+
   // Entrou pelo link do e-mail em outra aba: esta aba percebe e entra tambem.
   useEffect(() => {
     if (!sentTo || !viaLink) return
@@ -78,8 +87,15 @@ export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: Us
         {remote ? (
           <div className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-4 text-sm text-amber-100">
             Por segurança, o login fica guardado no motor do seu PC (cookie protegido, sem tokens no navegador).
-            Abra o ClipForge pelo PC para entrar:
-            <a className="btn btn-primary mt-3 w-full" href={engineBase() + '/#youtube'}>Abrir o ClipForge no PC</a>
+            Clique abaixo, entre na aba que abrir e volte para cá: esta página entra sozinha.
+            <a className="btn btn-primary mt-3 w-full" href={engineBase() + '/'} target="_blank" rel="noreferrer">Entrar pelo motor do PC</a>
+            <p className="mt-3 flex items-center gap-2 text-xs text-amber-200/80">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />Esperando o login...
+            </p>
+            <p className="mt-2 text-xs text-amber-200/70">
+              Se não entrar sozinho (Firefox, Safari, Brave ou janela anônima bloqueiam esse cookie), use o ClipForge
+              direto em <a className="underline" href={engineBase() + '/'}>{engineBase()}</a>.
+            </p>
           </div>
         ) : (
           <>

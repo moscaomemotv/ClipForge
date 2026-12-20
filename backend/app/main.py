@@ -62,6 +62,8 @@ async def security_headers(request: Request, call_next):
 app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
                    allow_origin_regex=config.ALLOWED_ORIGIN_REGEX,
                    allow_methods=["*"], allow_headers=["*"],
+                   # o site da Vercel manda o cookie de login do motor (credentials: include)
+                   allow_credentials=True,
                    # Chrome pede permissao extra quando um site publico (Vercel) chama o 127.0.0.1
                    allow_private_network=True)
 
