@@ -216,3 +216,41 @@ def test_oauth_app_keys_saved_encrypted_and_popup_connect(monkeypatch):
     assert back.status_code == 200 and "clipforge-contas" in back.text
     assert c.delete("/api/accounts/apps/google", headers=h).status_code == 200
     assert accounts.app_creds("google") == ("", "")
+
+
+def test_email_login_by_link_uses_pkce(monkeypatch):
+    """E-mail sem {{ .Token }} no template: o link do Supabase volta em /auth/callback e vira sessao."""
+    import httpx as _httpx
+
+    from app import auth
+    from app.main import app
+
+    db.init_db()
+    monkeypatch.setattr(config, "AUTH_ENABLED", True)
+    monkeypatch.setattr(config, "SUPABASE_URL", "https://exemplo.supabase.co")
+    monkeypatch.setattr(config, "SUPABASE_ANON_KEY", "sb_publishable_teste")
+    calls = []
+
+    def fake_request(method, url, headers=None, json=None, params=None, timeout=None):
+        calls.append((method, url, json, params))
+        if url.endswith("/otp"):
+            return _httpx.Response(200, json={})
+        if url.endswith("/token"):
+            assert json["auth_code"] == "abc" and json["code_verifier"]
+            return _httpx.Response(200, json={
+                "access_token": "at", "refresh_token": "rt", "expires_in": 3600,
+                "user": {"id": "u1", "email": "a@b.com", "email_confirmed_at": "2026-01-01",
+                         "app_metadata": {"provider": "email"}, "user_metadata": {}}})
+        return _httpx.Response(404, json={})
+
+    monkeypatch.setattr(auth.httpx, "request", fake_request)
+    c = TestClient(app)
+    r = c.post("/auth/otp", json={"email": "A@b.com"}, headers={"Origin": "http://testserver"})
+    assert r.status_code == 200 and r.json()["link"] is True
+    _, url, body, params = calls[0]
+    assert body["email"] == "a@b.com" and body["code_challenge_method"] == "s256" and body["code_challenge"]
+    assert params["redirect_to"].endswith("/auth/callback")
+    back = c.get("/auth/callback?code=abc", follow_redirects=False)
+    assert back.status_code == 303 and "auth_error" not in back.headers["location"]
+    assert auth.COOKIE in back.cookies or auth.COOKIE in c.cookies
+    assert c.get("/auth/config").json()["user"]["email"] == "a@b.com"
