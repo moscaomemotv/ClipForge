@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from . import accounts, auth, cloud, config, db, lan, worker
 from . import publish as _publish  # noqa: F401  (registra o job de publicacao)
-from .core import brands, ffmpeg, media, motion_engine, qc, sfx, subtitles, templates
+from .core import brands, ffmpeg, media, motion_engine, qc, scene_planner, sfx, subtitles, templates, theme
+from .core.transcribe import words_in_range
 from .modules import captions
 from .modules.autoedit import color as ae_color
 from .modules.autoedit import pipeline as ae_pipeline
@@ -377,6 +378,7 @@ class ClipsReq(BaseModel):
     sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
     remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
+    director: dict[str, Any] | None = None   # {"intensity": sutil|equilibrada|dinamica|off, "scenes": [...]}
     model: str | None = None
 
 
@@ -406,12 +408,52 @@ class ClipRenderReq(BaseModel):
     sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
     remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
+    director: dict[str, Any] | None = None   # {"intensity": sutil|equilibrada|dinamica|off, "scenes": [...]}
 
 
 @app.post("/api/clips/render")
 def clip_render(req: ClipRenderReq) -> dict[str, Any]:
     _404(media.get_meta, req.media_id)
     return worker.submit("clip_render", req.model_dump())
+
+
+# ------------------------------------------------------------------ diretor de edicao
+
+class DirectorPlanReq(BaseModel):
+    media_id: str
+    start: float
+    end: float
+    template: str | None = None
+    style: dict[str, Any] | None = None
+    intensity: str = "equilibrada"
+    title: str = ""
+    scenes: list[dict[str, Any]] | None = None   # edicoes da interface (remover/trocar tipo)
+
+
+@app.get("/api/director/options")
+def director_options() -> dict[str, Any]:
+    return {"intensities": [{"id": "off", "name": "Desligada"}, {"id": "sutil", "name": "Sutil"},
+                            {"id": "equilibrada", "name": "Equilibrada"}, {"id": "dinamica", "name": "Dinâmica"}],
+            "types": [{"id": k, "name": v} for k, v in scene_planner.TYPE_NAMES.items()]}
+
+
+@app.post("/api/director/plan")
+def director_plan(req: DirectorPlanReq) -> dict[str, Any]:
+    """Planeja as cenas de um trecho sem renderizar (lista editavel antes do render)."""
+    _404(media.get_meta, req.media_id)
+    tr = captions.load_transcript(req.media_id)
+    if not tr:
+        raise HTTPException(409, "Transcreva o video primeiro (gere os cortes uma vez).")
+    if req.end - req.start < 1:
+        raise HTTPException(400, "O trecho precisa ter pelo menos 1 segundo.")
+    tpl = templates.get(req.template) if req.template else None
+    cap = {**((tpl or {}).get("caption") or {}), **{k: v for k, v in (req.style or {}).items() if v is not None}}
+    th = theme.from_template({**(tpl or {}), "caption": cap})
+    words = words_in_range(tr, req.start, req.end)
+    tl = scene_planner.plan(words, req.end - req.start, req.intensity, theme=th, title=req.title)
+    if req.scenes:
+        tl = scene_planner.apply_edits(tl, req.scenes, words)
+    return {"timeline": tl, "scenes": scene_planner.summary(tl)}
 
 
 # ------------------------------------------------------------------ auto-editor

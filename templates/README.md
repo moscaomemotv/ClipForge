@@ -83,6 +83,21 @@ Título, lista e números/prints de cada corte são editados na aba **Conteúdo*
 
 Valores fora do intervalo são corrigidos ao carregar (por exemplo intensidade do zoom fica entre 0 e 2).
 
+### Tema visual do Diretor de Edição
+
+Com a **Intensidade da edição automática** ligada (padrão nos Cortes), o template vira só o tema: cores,
+fontes, fundo dos cards, legenda e pacote de sons. As cenas vêm da fala (ver `docs/TIMELINE.md`).
+O tema é derivado sozinho (accent, caption, camadas, tags), mas dá para fixar qualquer parte:
+
+```jsonc
+"theme": {
+  "palette": { "accent": "#8B5CF6", "accent2": "#C4B5FD", "good": "#34D399", "bad": "#F87171" },
+  "fonts": { "sans": "Montserrat Black", "serif": "Instrument Serif", "display": "Anton" },
+  "background": "grid-dark",   // grid-dark | grid-light | neon | clean | glass
+  "sfx_pack": "neon"           // padrao | suave | impacto | neon | gamer
+}
+```
+
 ## Clonar o estilo de um vídeo de referência
 
 1. Arraste o vídeo em cima de `scripts\referencia.bat` (ou rode

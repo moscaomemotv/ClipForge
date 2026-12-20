@@ -8,6 +8,7 @@ import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../
 import { TemplateStudio } from '../components/TemplateStudio'
 import { QualityReview } from '../components/QualityReview'
 import { choicePayload, youtubeThumb, type TemplateChoice } from '../lib/templates'
+import { edits, IntensityPicker, INTENSITY_KEY, SceneList, type Intensity, type SceneSummary } from '../components/Director'
 
 const LAST_CLIPS = 'clipforge.lastClips'
 const LAST_TEMPLATE = 'clipforge.template'
@@ -24,6 +25,8 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
     try { return JSON.parse(localStorage.getItem(LAST_TEMPLATE) || 'null') } catch { return null }
   })
   useEffect(() => { if (tpl) localStorage.setItem(LAST_TEMPLATE, JSON.stringify(tpl)) }, [tpl])
+  const [intensity, setIntensity] = useState<Intensity>(() => (localStorage.getItem(INTENSITY_KEY) as Intensity) || 'equilibrada')
+  useEffect(() => { localStorage.setItem(INTENSITY_KEY, intensity) }, [intensity])
   const [error, setError] = useState<string | null>(null)
   const [clips, setClips] = useState<Clip[]>([])
   const [mediaId, setMediaId] = useState<string | null>(null)
@@ -55,6 +58,7 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
         url: source === 'url' ? url : undefined, media_id: source === 'file' ? media?.id : undefined,
         n_clips: opts.n_clips, min_dur: opts.min_dur, max_dur: opts.max_dur,
         captions: opts.captions, model: opts.model, ...(tpl ? choicePayload(tpl) : {}),
+        director: { intensity },
       })
       localStorage.setItem(LAST_CLIPS, j.id)
       job.setJob(j)
@@ -89,6 +93,7 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
 
       <Card title="Estilo visual" icon={<Palette className="h-5 w-5" />}>
         <TemplateStudio value={tpl} onChange={setTpl} background={previewBg} />
+        <div className="mt-4"><IntensityPicker value={intensity} onChange={setIntensity} /></div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
           <Toggle label="Legendas dinâmicas" checked={opts.captions} onChange={(v) => set('captions', v)} />
           <button className="btn btn-primary" disabled={!ready || job.running} onClick={run}><Flame className="h-4 w-4" />Gerar cortes</button>
@@ -105,21 +110,29 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
       )}
       {clips.length > 0 && mediaId && (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {clips.map((c) => <ClipCard key={c.index} clip={c} mediaId={mediaId} captions={opts.captions} tpl={tpl} />)}
+          {clips.map((c) => <ClipCard key={c.index} clip={c} mediaId={mediaId} captions={opts.captions} tpl={tpl} intensity={intensity} />)}
         </div>
       )}
     </div>
   )
 }
 
-function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: string; captions: boolean; tpl: TemplateChoice | null }) {
+function ClipCard({ clip, mediaId, captions, tpl, intensity }: { clip: Clip; mediaId: string; captions: boolean; tpl: TemplateChoice | null; intensity: Intensity }) {
   const [start, setStart] = useState(clip.start)
   const [end, setEnd] = useState(clip.end)
   const [video, setVideo] = useState(clip.video)
   const [range, setRange] = useState({ start: clip.start, end: clip.end })
   const [review, setReview] = useState(false)
   const [story, setStory] = useState<any>((clip as any).story ?? null)
-  const job = useJob((j) => { setVideo(j.result.video + '?v=' + j.id); setRange({ start: j.result.start, end: j.result.end }); setStory(j.result.story ?? null) })
+  // cenas do Diretor: o que foi renderizado (ou replanejado) para este trecho/intensidade
+  const [scenes, setScenes] = useState<SceneSummary[] | null>((clip as any).scenes ?? null)
+  const [planned, setPlanned] = useState({ start: clip.start, end: clip.end, intensity: (clip as any).timeline?.intensity ?? intensity })
+  const job = useJob((j) => {
+    setVideo(j.result.video + '?v=' + j.id); setRange({ start: j.result.start, end: j.result.end }); setStory(j.result.story ?? null)
+    setScenes(j.result.scenes ?? null); setPlanned({ start: j.result.start, end: j.result.end, intensity: j.result.timeline?.intensity ?? 'off' })
+  })
+  const samePlan = planned.start === start && planned.end === end && planned.intensity === intensity
+  const director = intensity === 'off' ? undefined : { intensity, scenes: samePlan && scenes ? edits(scenes) : undefined }
   useEffect(() => { setVideo(clip.video) }, [clip.video])
   const hue = clip.score >= 70 ? 'from-emerald-400 to-cyan-400' : clip.score >= 50 ? 'from-yellow-300 to-orange-400' : 'from-slate-400 to-slate-500'
 
@@ -140,7 +153,7 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
         <CopyPost clip={clip} />
         <button className="btn btn-ghost" title="Checklist antes de postar + comparar áudio" onClick={() => setReview(true)}><ClipboardCheck className="h-4 w-4" />Revisar</button>
         <button className="btn btn-ghost" disabled={job.running} onClick={async () =>
-          job.setJob(await api.renderClip({ media_id: mediaId, start, end, captions, title: clip.title, ...(tpl ? choicePayload(tpl) : {}) }))}
+          job.setJob(await api.renderClip({ media_id: mediaId, start, end, captions, title: clip.title, ...(tpl ? choicePayload(tpl) : {}), director }))}
           title="Renderiza de novo com o início/fim e o template atuais">
           <RotateCw className="h-4 w-4" />Refazer
         </button>
@@ -148,7 +161,11 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
       <JobBar job={job.running || job.job?.status === 'error' ? job.job : null} />
       {(clip as any).warnings?.length > 0 && <p className="mt-2 text-xs text-amber-300">{(clip as any).warnings.join(' ')}</p>}
       {(clip as any).burned_subs && <p className="mt-2 text-xs text-slate-500">Legenda que já vinha no vídeo foi apagada ({(clip as any).burned_subs.where}); ficou só a do ClipForge.</p>}
-      <StoryView story={story} />
+      {intensity !== 'off' || scenes?.length ? (
+        <SceneList scenes={scenes} onChange={(s) => { setScenes(s); if (!samePlan) setPlanned({ start, end, intensity }) }}
+          plan={{ media_id: mediaId, start, end, template: tpl?.id, style: tpl?.caption, intensity, title: clip.title }} />
+      ) : null}
+      {!scenes?.length && <StoryView story={story} />}
       {review && <QualityReview video={video} mediaId={mediaId} start={range.start} end={range.end} onClose={() => setReview(false)} />}
     </div>
   )

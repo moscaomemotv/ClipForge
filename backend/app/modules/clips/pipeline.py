@@ -6,7 +6,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from ...core import brands, burned_subs, ffmpeg, media, motion_engine, sfx, storyboard, subtitles, templates
+from ...core import (brands, burned_subs, ffmpeg, media, motion_engine, scene_planner, sfx, storyboard, subtitles,
+                     templates, theme)
 from ...core.download import download
 from ...core.transcribe import words_in_range
 from ...worker import JobContext, register
@@ -32,13 +33,18 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     Com camadas, o conteudo do template (prints, numeros, lista, titulo...) e montado pelo roteiro da fala
     (core/storyboard.py); o que o usuario preencheu na aba Conteudo tem prioridade.
     clean_box: regiao de legenda queimada no video original, apagada antes do enquadramento.
+    graphics["director"] = {"enabled", "intensity", "theme", "scenes"}: Diretor de Edicao automatico
+    (core/scene_planner.py). Ligado, o template vira so o tema visual e as cenas (gancho, lista, comparacao,
+    risco, termo-chave) vem da fala; as camadas fixas do template saem e o video ocupa a tela toda.
     """
     work = out.parent
     dur = max(0.5, end - start)
     sw, sh = info["width"], info["height"]
     prog = on_progress or (lambda *_: None)
     warnings: list[str] = []
-    layers = (graphics or {}).get("layers") or []
+    director = (graphics or {}).get("director") or {}
+    use_dir = bool(director.get("enabled"))
+    layers = [] if use_dir else (graphics or {}).get("layers") or []
     slot = (graphics or {}).get("slot") if layers else None
     if slot:
         vw, vh = _even(slot["w"]), _even(slot["h"])
@@ -55,7 +61,8 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     chains: list[str] = []
     coverage = None
     camera: dict[str, Any] | None = None
-    track_share = 0.3 if layers else 0.4
+    heavy = bool(layers) or use_dir     # tem camada do Remotion para renderizar
+    track_share = 0.3 if heavy else 0.4
 
     if used_mode == "split":
         # podcast: lado esquerdo em cima, lado direito embaixo (2 paineis 1080x960)
@@ -108,9 +115,24 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
         sb = storyboard.build(words, dur, layers, content, work, out.stem, bool((graphics or {}).get("online")))
         content, story = sb["content"], sb["story"]
         story_events = sb["sfx"] if story_sfx else []
+    timeline: dict[str, Any] | None = None
+    if use_dir:
+        en = (graphics or {}).get("energy")
+        energy = (en[0], en[1], start) if en else None
+        timeline = scene_planner.plan(words, dur, director.get("intensity") or "equilibrada",
+                                      theme=director.get("theme"), title=title, energy=energy)
+        if director.get("scenes"):
+            timeline = scene_planner.apply_edits(timeline, director["scenes"], words)
+        (work / f"{out.stem}.timeline.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=1), encoding="utf-8")
+        story_events = scene_planner.sfx_events(timeline) if story_sfx else []
     mo = templates.normalize_motion(motion) if motion else None
+    if mo and timeline is not None and any(s["type"] == "hook" for s in scene_planner.active(timeline)):
+        mo["hook"]["enabled"] = False        # o gancho do Diretor (pilula + titulo do tema) substitui a tarja
     fps = min(float(info.get("fps") or 30) or 30, 60)
-    zev = effects.zoom_events(words, dur, mo["zoom"]) if mo else []
+    if timeline is not None:
+        zev = scene_planner.zoom_events(timeline)
+    else:
+        zev = effects.zoom_events(words, dur, mo["zoom"]) if mo else []
     if zev:   # zoom so no video (dentro do slot, quando houver)
         chains.append(f"[{last}]{effects.zoom_filter(zev, vw, vh, fps)}[vz]")
         last = "vz"
@@ -119,11 +141,11 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     if slot:
         chains.append(f"[{last}]pad={OUT_W}:{OUT_H}:{sx}:{sy}:black[vslot]")
         last = "vslot"
-    if layers:
+    if heavy and (layers or scene_planner.active(timeline or {})):
         try:
             pattern, ofps = motion_engine.render_overlay(
                 {"layers": layers, "slot": slot, "words": words, "duration": dur, "title": title,
-                 "content": content},
+                 "content": content, "timeline": scene_planner.for_render(timeline) if timeline else None},
                 work / f"{out.stem}_motion", lambda p: prog(track_share + 0.25 * p))
             inputs += ["-framerate", f"{ofps:g}", "-i", pattern.relative_to(work).as_posix()]
             chains.append(f"[{last}][1:v]overlay=0:0:eof_action=pass:format=auto[vov]")
@@ -187,16 +209,18 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     script.write_text(";\n".join(chains), encoding="utf-8")
     cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), "-map", f"[{last}]", *a_map,
                             "-sn", "-t", f"{dur:.3f}", *ffmpeg.encode_args("high"), out.name)
-    base = track_share + (0.25 if layers else 0)
+    base = track_share + (0.25 if heavy else 0)
     ffmpeg.run_with_progress(cmd, dur, lambda p: prog(base + (1 - base) * p), cwd=work)
-    if layers:
+    if heavy:
         shutil.rmtree(work / f"{out.stem}_motion", ignore_errors=True)
     thumb = ffmpeg.thumbnail(out, work / f"{out.stem}.jpg", at=min(1.5, dur / 2), width=360)
     return {"video": media.file_url(out), "thumb": media.file_url(thumb) if thumb else None,
             "srt": media.file_url(work / f"{out.stem}.srt") if captions else None,
             "mode": used_mode, "face_coverage": round(coverage, 2) if coverage is not None else None,
             "camera": camera, "warnings": warnings, "story": story, "content": content if layers else None,
-            "sfx": len(story_events)}
+            "sfx": len(story_events), "timeline": timeline,
+            "scenes": scene_planner.summary(timeline) if timeline else None,
+            "timeline_url": media.file_url(work / f"{out.stem}.timeline.json") if timeline else None}
 
 
 def _get_media(ctx: JobContext, p: dict[str, Any], start: float, end: float) -> str:
@@ -222,7 +246,29 @@ def _render_cfg(p: dict[str, Any]) -> dict[str, Any]:
     cfg["graphics"] = {"layers": cfg.get("layers") or [], "slot": cfg.get("slot"), "content": p.get("content") or {},
                        "auto_content": p.get("auto_content", True), "online": bool(p.get("online_images"))}
     cfg["brand"] = brands.get(p.get("brand_id"))
+    d = p.get("director") or {}
+    if d.get("intensity") in scene_planner.INTENSITIES:
+        tpl = templates.get(p["template"]) if p.get("template") else None
+        cfg["graphics"]["director"] = {
+            "enabled": True, "intensity": d["intensity"], "scenes": d.get("scenes") or None,
+            "theme": theme.from_template({**(tpl or {}), "caption": cfg["caption"] or (tpl or {}).get("caption") or {}}),
+        }
     return cfg
+
+
+def _energy(src: Path, meta: dict[str, Any], out_dir: Path) -> tuple[Any, float] | None:
+    """Energia da fala (RMS) do video inteiro: o Diretor prefere os momentos mais fortes."""
+    if not meta.get("has_audio"):
+        return None
+    wav = out_dir / "energy.wav"
+    try:
+        ffmpeg.extract_audio(src, wav, sr=8000)
+        energy, hop = highlights.audio_energy(wav)
+        return [float(x) for x in energy], float(hop)
+    except Exception:  # noqa: BLE001 - sem energia o Diretor usa so o texto
+        return None
+    finally:
+        wav.unlink(missing_ok=True)
 
 
 @register("clips")
@@ -244,6 +290,8 @@ def job_clips(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     else:
         import numpy as np
         energy, hop = np.ones(1), 0.5
+    if cfg["graphics"].get("director") and meta.get("has_audio"):
+        cfg["graphics"]["energy"] = ([float(x) for x in energy], float(hop))
     found = highlights.find_highlights(tr, energy, hop, int(p.get("n_clips", 5)),
                                        float(p.get("min_dur", 20)), float(p.get("max_dur", 60)))
     if not found:
@@ -280,6 +328,8 @@ def job_clip_render(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     cfg = _render_cfg(p)
     src = media.source_path(media_id)
     clean_box = burned_subs.detect(src) if p.get("remove_burned_subs", True) and p.get("captions", True) else None
+    if cfg["graphics"].get("director"):
+        cfg["graphics"]["energy"] = _energy(src, meta, out_dir)
     r = render_clip(src, meta, tr, start, end, out_dir / "corte_editado.mp4",
                     cfg["caption"], cfg["reframe"], bool(p.get("captions", True)),
                     ctx.sub(0.2, 1.0, "Renderizando corte..."), cfg["motion"], p.get("title") or "",

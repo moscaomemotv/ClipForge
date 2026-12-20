@@ -175,6 +175,8 @@ ClipForge\
 
 **Cortes:** yt-dlp → WAV 16 kHz → faster-whisper (`word_timestamps`, VAD) → frases → janelas de 15–90 s pontuadas por gancho nos 3 primeiros segundos, palavras de impacto, energia do áudio, ritmo de fala e ideia completa → seleção sem sobreposição → rastreamento de rosto (OpenCV) suavizado com mediana + zona morta + filtro exponencial → `sendcmd` move o `crop` → `ass` + `loudnorm` num único passe.
 
+**Diretor de Edição automático (Cortes):** depois do Whisper, `core/scene_planner.py` lê o texto e a energia da fala e monta um `timeline.json` com cenas variadas (gancho 0–4 s, lista/checklist no segundo em que cada item é falado, comparação, risco animado em "não faça/esqueça", números e termos-chave com ícone/B-roll e punch-in; o resto fica limpo). O card da galeria vira só o tema (cores, fontes, fundo, legenda, sons). Intensidade Sutil / Equilibrada / Dinâmica e lista de cenas editável em cada corte. Detalhes em [docs/TIMELINE.md](docs/TIMELINE.md).
+
 **Legendagem:** transcrição → blocos (palavras por bloco, máx. de caracteres, pausas e pontuação) → editor no navegador com preview em tempo real → `.ass` com `\kf` (karaokê), escala animada (pop) ou cor por palavra (destaque) → `ffmpeg -vf ass` com as fontes de `assets\fonts`.
 
 **Auto-Editor:** transcrição + energia (RMS em dB com limiar automático pelo ruído de fundo) → trechos mantidos alinhados à grade de frames (nunca corta palavra) → áudio cortado em numpy com fades de 12 ms → `select` no vídeo → cor (`colorchannelmixer` + `eq` + `lut3d`) → `zoompan` com zooms planejados → `unsharp` + `vignette` → título/legendas `.ass` → cadeia de áudio + `loudnorm` medido → MP4.

@@ -96,6 +96,8 @@ export const api = {
     req<Job>('POST', '/api/captions/render', { media_id, blocks: c.blocks, style: c.style }),
   runClips: (body: any) => req<Job>('POST', '/api/clips/run', body),
   renderClip: (body: any) => req<Job>('POST', '/api/clips/render', body),
+  /** Diretor de Edicao: planeja as cenas de um trecho sem renderizar (lista editavel). */
+  planScenes: (body: any) => req<{ timeline: any; scenes: any[] }>('POST', '/api/director/plan', body),
   runAutoEdit: (media_id: string, options: any, model?: string) =>
     req<Job>('POST', '/api/autoedit/run', { media_id, options, model }),
 

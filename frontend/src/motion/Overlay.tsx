@@ -8,6 +8,7 @@ import { LineChart } from './layers/LineChart'
 import { SplitCompare } from './layers/SplitCompare'
 import { NumberedList } from './layers/NumberedList'
 import { ScriptCard } from './layers/ScriptCard'
+import { Director } from './director/Director'
 
 /** Camada de motion graphics (fundo transparente). O FFmpeg poe o video no slot e esta camada por cima. */
 export function Overlay(props: OverlayProps) {
@@ -18,6 +19,7 @@ export function Overlay(props: OverlayProps) {
   return (
     <AbsoluteFill style={{ backgroundColor: 'transparent', overflow: 'hidden' }}>
       {(props.layers ?? []).map((l, i) => <LayerView key={i} layer={l} ctx={ctx} />)}
+      {props.timeline ? <Director timeline={props.timeline} t={ctx.t} /> : null}
     </AbsoluteFill>
   )
 }

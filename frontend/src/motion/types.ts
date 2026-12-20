@@ -47,7 +47,44 @@ export type MotionContent = {
   chart?: { blocks?: ChartBlock[]; goalLabel?: string; starts?: number[] }
 }
 
+/* ---------- Diretor de Edicao (timeline.json, ver docs/TIMELINE.md) ---------- */
+export type ThemeBackground = 'grid-dark' | 'grid-light' | 'neon' | 'clean' | 'glass'
+export type Theme = {
+  id: string; name: string
+  palette: { accent: string; accent2: string; text: string; muted: string; bg: string; surface: string; good: string; bad: string; on_accent: string }
+  fonts: { sans: string; display: string; serif: string; bold: boolean; uppercase: boolean }
+  background: ThemeBackground; radius: number; sfx_pack: string; caption?: Record<string, unknown>
+}
+export type SceneType = 'hook' | 'list' | 'compare' | 'negation' | 'keyword' | 'image' | 'clean'
+export type SceneSfx = { t: number; sound: string; vol: number }
+export type CompareSide = { label: string; stat: string; sub: string; t: number; count_at?: number }
+export type Scene = {
+  id: string; type: SceneType; start: number; end: number; text?: string; keyword: string; focus?: number
+  zoom: 'none' | 'light' | 'punch'; sfx: SceneSfx[]; enabled: boolean; reason?: string
+  data: {
+    // hook
+    title?: string; kicker?: string; serif_words?: number
+    // list
+    style?: 'numbered' | 'checklist'; heading?: string; items?: { text: string; t: number }[]
+    // compare
+    left?: CompareSide; right?: CompareSide; vs?: string
+    // negation
+    lead?: string; strike?: string; t?: number
+    // keyword
+    label?: string; sub?: string; kind?: 'number' | 'concept'; icon?: IconName; topic?: string
+    broll?: { query: string; image: string | null }
+    // image (Texto para Video)
+    keyword?: string; query?: string; image?: string | null; kenburns?: 'in' | 'out' | 'left' | 'right'; caption?: string
+  }
+}
+export type Timeline = {
+  version: number; source: 'video' | 'script'; duration: number; fps: number; format: { w: number; h: number }
+  intensity: 'sutil' | 'equilibrada' | 'dinamica'; title: string; theme: Theme; scenes: Scene[]
+}
+
 export type OverlayProps = {
+  /** Quando presente, o Diretor desenha as cenas (as camadas fixas do template sao ignoradas). */
+  timeline?: Timeline | null
   layers: Layer[]
   slot?: Slot | null
   words: MWord[]
