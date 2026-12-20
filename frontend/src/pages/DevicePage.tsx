@@ -1,24 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Captions, Check, Copy, Cpu, Download, Film, Loader2, Scissors, Smartphone, Trash2, Wifi } from 'lucide-react'
+import { AudioLines, Captions, Check, Copy, Cpu, Download, FileText, Film, Loader2, Scissors, Smartphone, Trash2, Wifi } from 'lucide-react'
 import { Card, Field, Range } from '../components/ui'
-import { PRESETS, styleFor, type Word } from '../device/captions'
+import { PRESETS, styleFor, toSrt, type Word } from '../device/captions'
 import { decodeAudio } from '../device/audio'
 import { findHighlights } from '../device/highlights'
-import { probe, renderClip, type Frame } from '../device/render'
+import { probe, remapWords, renderClip, renderSegments, type Frame } from '../device/render'
+import { speechSegments } from '../device/silence'
 import { transcribe, type ModelSize } from '../device/transcribe'
 import { saveVideo } from '../device/save'
 import { deleteSaved, listSaved, putSaved, type SavedClip } from '../device/library'
 import { postText } from './ClipsPage'
 
-type Mode = 'clips' | 'captions'
+export type Mode = 'clips' | 'captions' | 'silence'
 type Step = { label: string; value: number }
 
 /** Edita no proprio celular/PC, sem o motor: transcreve, acha os melhores trechos, enquadra e legenda. */
-export function DevicePage() {
+export function DevicePage({ initial = 'clips' }: { initial?: Mode }) {
   const [file, setFile] = useState<File | null>(null)
   const [info, setInfo] = useState<{ duration: number; width: number; height: number } | null>(null)
-  const [mode, setMode] = useState<Mode>('clips')
-  const [opts, setOpts] = useState({ preset: 'viral', frame: 'vertical' as Frame, model: 'base' as ModelSize, n: 3, min: 15, max: 45, captions: true })
+  const [mode, setMode] = useState<Mode>(initial)
+  const [opts, setOpts] = useState({ preset: 'viral', frame: 'vertical' as Frame, model: 'base' as ModelSize, n: 3, min: 15, max: 45, captions: true, minSilence: 0.5, pad: 0.12 })
   const [step, setStep] = useState<Step | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedClip[]>([])
@@ -50,22 +51,38 @@ export function DevicePage() {
         words = words.filter((w) => w.s < info.duration).map((w) => ({ ...w, e: Math.min(w.e, info.duration) }))
         if (!words.length && mode === 'clips') throw new Error('Não encontrei fala nesse vídeo para escolher os cortes.')
       }
-      const parts = mode === 'clips'
+      const ids: string[] = []
+      const style = opts.captions ? styleFor(opts.preset) : null
+      if (mode === 'silence') {
+        const segs = speechSegments(audio.pcm, 16000, info.duration, { minSilence: opts.minSilence, pad: opts.pad })
+        const kept = segs.reduce((n, x) => n + x.end - x.start, 0)
+        setStep({ label: `Tirando ${fmt(info.duration - kept)} de silêncio...`, value: 0.4 })
+        const blob = await renderSegments(file, segs, {
+          words, frame: opts.frame, style, onProgress: (v) => setStep((s) => s && { ...s, value: 0.4 + 0.6 * v }),
+        })
+        const id = crypto.randomUUID()
+        const title = file.name.replace(/\.[^.]+$/, '') + ' (sem silêncios)'
+        await putSaved({ id, title, text: words.map((w) => w.w).join(' '), created: Date.now(), duration: kept, blob,
+          srt: words.length ? toSrt(remapWords(words, segs)) : undefined })
+        ids.push(id)
+      }
+      const parts = mode === 'silence' ? [] : mode === 'clips'
         ? findHighlights(words, audio.energy, audio.hop, opts.n, opts.min, Math.max(opts.max, opts.min + 5))
           .map((h) => ({ start: Math.min(h.start, info.duration - 1), end: Math.min(h.end, info.duration), title: h.title, text: h.text }))
           .filter((h) => h.end - h.start >= 1)
         : [{ start: 0, end: info.duration, title: file.name.replace(/\.[^.]+$/, ''), text: words.map((w) => w.w).join(' ') }]
-      const ids: string[] = []
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i]
         const base = 0.4 + (0.6 * i) / parts.length
         setStep({ label: `Gerando ${mode === 'clips' ? `corte ${i + 1} de ${parts.length}` : 'o vídeo legendado'}...`, value: base })
         const blob = await renderClip(file, {
-          start: p.start, end: p.end, words, frame: opts.frame, style: opts.captions ? styleFor(opts.preset) : null,
+          start: p.start, end: p.end, words, frame: opts.frame, style,
           onProgress: (v) => setStep((s) => s && { ...s, value: base + (0.6 * v) / parts.length }),
         })
         const id = crypto.randomUUID()
-        await putSaved({ id, title: p.title, text: p.text, created: Date.now() + i, duration: p.end - p.start, blob })
+        const local = remapWords(words, [p])
+        await putSaved({ id, title: p.title, text: p.text, created: Date.now() + i, duration: p.end - p.start, blob,
+          srt: local.length ? toSrt(local) : undefined })
         ids.push(id)
       }
       setFresh(ids)
@@ -96,8 +113,9 @@ export function DevicePage() {
           <input type="file" accept="video/*" className="hidden" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} />
         </label>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <button className={`btn ${mode === 'clips' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('clips')}><Scissors className="h-4 w-4" />Cortes virais</button>
+          <button className={`btn ${mode === 'silence' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('silence')}><AudioLines className="h-4 w-4" />Tirar silêncios</button>
           <button className={`btn ${mode === 'captions' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('captions')}><Captions className="h-4 w-4" />Só legendar</button>
         </div>
 
@@ -106,6 +124,10 @@ export function DevicePage() {
             <Range label="Quantidade de cortes" value={opts.n} min={1} max={8} onChange={(v) => set('n', v)} />
             <Range label="Duração mínima" value={opts.min} min={5} max={60} unit="s" onChange={(v) => set('min', v)} />
             <Range label="Duração máxima" value={opts.max} min={10} max={90} unit="s" onChange={(v) => set('max', Math.max(v, opts.min + 5))} />
+          </>}
+          {mode === 'silence' && <>
+            <Range label="Silêncio mínimo para cortar" value={opts.minSilence} min={0.2} max={2} step={0.1} unit="s" onChange={(v) => set('minSilence', v)} />
+            <Range label="Folga em volta da fala" value={opts.pad} min={0} max={0.5} step={0.02} unit="s" onChange={(v) => set('pad', v)} />
           </>}
           <Field label="Formato">
             <select className="field" value={opts.frame} onChange={(e) => set('frame', e.target.value)}>
@@ -132,7 +154,7 @@ export function DevicePage() {
 
         <button className="btn btn-primary mt-5 w-full !py-3 text-base" disabled={!file || !info || busy || !supported} onClick={run}>
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Cpu className="h-5 w-5" />}
-          {mode === 'clips' ? 'Gerar cortes no aparelho' : 'Legendar no aparelho'}
+          {mode === 'clips' ? 'Gerar cortes no aparelho' : mode === 'silence' ? 'Tirar silêncios no aparelho' : 'Legendar no aparelho'}
         </button>
         {step && (
           <div className="mt-4">
@@ -144,7 +166,7 @@ export function DevicePage() {
         {error && <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">{error}</div>}
         <p className="mt-4 flex items-start gap-2 text-xs text-slate-500">
           <Wifi className="mt-0.5 h-4 w-4 shrink-0" />
-          Vídeo longo ou link do YouTube? No Wi-Fi de casa, escaneie o QR code do Painel do ClipForge no PC para usar a força dele.
+          Tudo roda neste aparelho, em qualquer lugar: nada é enviado. Para vídeos longos ou link do YouTube, abra o ClipForge do PC (turbo opcional).
         </p>
       </Card>
 
@@ -176,6 +198,7 @@ function SavedCard({ clip, isNew, onDelete }: { clip: SavedClip; isNew: boolean;
         <button className="btn btn-ghost" onClick={() => navigator.clipboard.writeText(postText(clip)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>
           {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}Post
         </button>
+        {clip.srt && <button className="btn btn-ghost" title="Legenda para CapCut, Premiere ou YouTube" onClick={() => saveVideo(new Blob([clip.srt!], { type: 'application/x-subrip' }), name.replace(/\.mp4$/, '.srt'))}><FileText className="h-4 w-4" />.srt</button>}
         <button className="btn btn-ghost" title="Apagar deste aparelho" onClick={onDelete}><Trash2 className="h-4 w-4" /></button>
       </div>
     </div>

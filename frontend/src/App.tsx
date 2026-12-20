@@ -60,31 +60,45 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
 ]
 const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', voice: 'voice', tools: 'home' }
 
+// No site publicado (https), o app roda no navegador por padrao, em qualquer maquina.
+// O motor do PC so e procurado se a pessoa pediu ("Conectar ao PC"), para nao disparar
+// o aviso de rede local do navegador em quem nunca instalou nada.
+const USE_PC = 'clipforge.usePc'
+const wantsPc = () => engineBase() === '' || localStorage.getItem(USE_PC) === '1'
+export function connectPc(on: boolean) {
+  if (on) localStorage.setItem(USE_PC, '1'); else localStorage.removeItem(USE_PC)
+  location.hash = on ? 'home' : 'device'
+  location.reload()
+}
+// o app instalado no PC abre este site com ?pc=1&engine=http://127.0.0.1:PORTA
+;(() => {
+  const q = new URLSearchParams(location.search)
+  if (!q.has('pc')) return
+  if (q.get('engine')) setEngineBase(q.get('engine')!)
+  if (q.get('pc') === '0') localStorage.removeItem(USE_PC); else localStorage.setItem(USE_PC, '1')
+  history.replaceState(null, '', location.pathname + location.hash)
+})()
+const LOCAL_AUTH: AuthConfig = { enabled: false, providers: {}, user: null }
+
 export default function App() {
   const [auth, setAuth] = useState<AuthConfig | null>(null)
-  // Site publicado (Vercel) sem resposta do motor: NAO da para saber se o login esta ligado,
-  // entao mostra a tela de conexao em vez de abrir o app como se fosse "sem login".
-  const [unreachable, setUnreachable] = useState(false)
-  const [deviceOnly, setDeviceOnly] = useState(false)
-  const loadAuth = useCallback(() => api.authConfig().then((c) => { setUnreachable(false); setAuth(c); setCloudUser(c.enabled, c.user) })
-    .catch(() => {
-      if (engineBase() !== '') { setUnreachable(true); setAuth(null) }
-      else setAuth({ enabled: false, providers: {}, user: null })
-    }), [])
+  // local = sem motor: o editor do navegador funciona sozinho (o login vive no motor do PC)
+  const [local, setLocal] = useState<null | 'browser' | 'pc-offline'>(wantsPc() ? null : 'browser')
+  const loadAuth = useCallback(() => {
+    if (!wantsPc()) return
+    api.authConfig().then((c) => { setLocal(null); setAuth(c); setCloudUser(c.enabled, c.user) })
+      .catch(() => {
+        if (engineBase() !== '') setLocal('pc-offline')
+        else setAuth(LOCAL_AUTH)
+      })
+  }, [])
   useEffect(() => { loadAuth() }, [loadAuth])
-  useEffect(() => {
-    if (!unreachable) return
-    const t = setInterval(loadAuth, 3000)
-    return () => clearInterval(t)
-  }, [unreachable, loadAuth])
   useEffect(() => {
     window.addEventListener(LOGIN_EVENT, loadAuth)
     return () => window.removeEventListener(LOGIN_EVENT, loadAuth)
   }, [loadAuth])
 
-  // sem motor: o editor no proprio aparelho funciona sozinho (sem login, que vive no motor)
-  if (unreachable && deviceOnly) return <Shell auth={{ enabled: false, providers: {}, user: null }} onLogout={() => setDeviceOnly(false)} />
-  if (unreachable) return <EngineConnect onDevice={() => { location.hash = 'device'; setDeviceOnly(true) }} />
+  if (local) return <Shell auth={LOCAL_AUTH} local={local} onLogout={() => {}} />
   if (!auth) return null
   if (auth.enabled && !auth.user) {
     return <LoginPage cfg={auth} onLogged={(user) => { setAuth({ ...auth, user }); setCloudUser(true, user) }} />
@@ -92,21 +106,23 @@ export default function App() {
   return <Shell auth={auth} onLogout={async () => { await api.logout().catch(() => {}); loadAuth() }} />
 }
 
-function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
+function Shell({ auth, onLogout, local = null }: { auth: AuthConfig; onLogout: () => void; local?: null | 'browser' | 'pc-offline' }) {
   const [page, setPage] = useState<Page>(() => {
+    if (local) return 'device'
     const h = location.hash.slice(1) as Page
     return NAV.some((n) => n.id === h) ? h : 'youtube'
   })
   const area = NAV.find((n) => n.id === page)?.area ?? 'youtube'
+  const [deviceMode, setDeviceMode] = useState<'clips' | 'captions' | 'silence'>('clips')
   const isAdmin = auth.user?.role === 'admin'
-  const nav = NAV.filter((n) => n.area === area && (n.id !== 'admin' || isAdmin))
-  const { platforms, load: reloadAccounts } = usePlatforms()
+  const nav = NAV.filter((n) => n.area === area && (n.id !== 'admin' || isAdmin) && (!local || n.id !== 'queue'))
+  const { platforms, load: reloadAccounts } = usePlatforms(!local)
   const [presets, setPresets] = useState<Presets | null>(null)
   const [offline, setOffline] = useState(false)
 
   const [busy, setBusy] = useState<{ n: number; pct: number }>({ n: 0, pct: 0 })
   // tutorial: abre sozinho na 1a entrada (depois do login) e fica no botao Tutorial do menu
-  const [tutorial, setTutorial] = useState<'primeira' | 'ajuda' | null>(() => (tutorialVisto(auth.user?.id) ? null : 'primeira'))
+  const [tutorial, setTutorial] = useState<'primeira' | 'ajuda' | null>(() => (local || tutorialVisto(auth.user?.id) ? null : 'primeira'))
 
   useEffect(() => { location.hash = page }, [page])
   // permissao de notificacao no primeiro clique (o navegador exige um gesto do usuario)
@@ -117,7 +133,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
   }, [])
   // contador de jobs ativos no menu e progresso no titulo da aba
   useEffect(() => {
-    if (!presets) return
+    if (!presets || local) return
     let alive = true
     let t: ReturnType<typeof setTimeout>
     const poll = () => api.jobs().then((js) => {
@@ -131,7 +147,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
   useEffect(() => { document.title = busy.n ? `(${busy.pct}%) ClipForge` : 'ClipForge' }, [busy])
   // tenta falar com o motor local; se estiver fechado, tenta de novo a cada 4 s
   useEffect(() => {
-    if (presets) return
+    if (presets || local) return
     let alive = true
     const tryLoad = () => api.presets().then((p) => { if (alive) { setPresets(p); setOffline(false) } })
       .catch(() => { if (alive) { setOffline(true); timer = setTimeout(tryLoad, 4000) } })
@@ -149,7 +165,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
             <p className="text-[10px] uppercase tracking-[.18em] text-slate-500">pós-produção local</p>
           </div>
         </div>
-        <div className="mb-3 grid gap-1 rounded-xl bg-slate-950/50 p-1">
+        {<div className="mb-3 grid gap-1 rounded-xl bg-slate-950/50 p-1">
           {AREAS.map((a) => (
             <button key={a.id} onClick={() => setPage(FIRST[a.id])} title={a.label}
               className={`flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold uppercase tracking-wider transition lg:justify-start
@@ -157,7 +173,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
               <a.icon className={`h-4 w-4 shrink-0 ${area === a.id ? a.color : ''}`} /><span className="hidden lg:inline">{a.label}</span>
             </button>
           ))}
-        </div>
+        </div>}
         {nav.map((n) => (
           <button key={n.id} onClick={() => setPage(n.id)} title={n.label}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition
@@ -182,7 +198,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
               <button title="Sair" className="text-slate-500 hover:text-rose-300" onClick={onLogout}><LogOut className="h-4 w-4" /></button>
             </div>
           )}
-          <div className="hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.6 · motor local</div>
+          <div className="hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">{local ? 'v0.7 · no navegador' : 'v0.7 · motor do PC'}</div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-3 pb-24 md:p-4 md:pb-4 md:pl-0">
@@ -195,8 +211,10 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
           <div className="md:hidden"><TutorialButton compact onClick={() => setTutorial('ajuda')} /></div>
         </header>
         {tutorial && <TutorialModal userId={auth.user?.id} primeiraVez={tutorial === 'primeira'} onClose={() => setTutorial(null)} />}
-        {offline && page !== 'cloud' && page !== 'device' && <EngineOffline go={() => setPage('device')} />}
+        {local && <BrowserMode offline={local === 'pc-offline'} />}
+        {!local && offline && page !== 'cloud' && page !== 'device' && <EngineOffline go={() => setPage('device')} />}
         <OAuthNotice />
+        {local && page !== 'device' ? <NeedsPc page={page} open={(m) => { setDeviceMode(m); setPage('device') }} /> : <>
         {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
         {page === 'text2video' && <TextToVideoPage platforms={platforms} />}
         {page === 'shorts' && <SocialPage platforms={platforms} reload={reloadAccounts} fixed={['youtube']} />}
@@ -210,7 +228,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {page === 'clone' && <ClonePage />}
         {page === 'tts' && <TtsPage />}
         {page === 'home' && <Dashboard go={setPage} />}
-        {page === 'device' && <Suspense fallback={<p className="text-sm text-slate-400">Carregando o editor...</p>}><DevicePage /></Suspense>}
+        {page === 'device' && <Suspense fallback={<p className="text-sm text-slate-400">Carregando o editor...</p>}><DevicePage key={deviceMode} initial={deviceMode} /></Suspense>}
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
@@ -218,6 +236,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {page === 'queue' && <QueuePage go={setPage} />}
         {page === 'admin' && isAdmin && <AdminPage />}
         {page === 'cloud' && <CloudPage enabled={auth.enabled} user={auth.user} />}
+        </>}
       </main>
       {/* celular: menu fixo embaixo */}
       <nav className="glass !fixed !bg-slate-950/90 backdrop-blur-xl inset-x-2 bottom-2 z-20 flex justify-around px-1 py-1.5 md:hidden">
@@ -237,39 +256,81 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
   )
 }
 
-/** Site da Vercel antes de achar o motor do PC: nada funciona sem ele, entao nao mostra o app. */
-function EngineConnect({ onDevice }: { onDevice: () => void }) {
+// o que cada modulo do PC tem de parecido no navegador
+const IN_BROWSER: Partial<Record<Page, { mode: 'clips' | 'captions' | 'silence'; label: string }>> = {
+  clips: { mode: 'clips', label: 'Cortes virais no navegador' },
+  shorts: { mode: 'clips', label: 'Cortes virais no navegador' },
+  social: { mode: 'clips', label: 'Cortes virais no navegador' },
+  captions: { mode: 'captions', label: 'Legendar no navegador' },
+  autoedit: { mode: 'silence', label: 'Tirar silêncios no navegador' },
+}
+const NEEDS: Partial<Record<Page, string>> = {
+  youtube: 'baixar vídeos do YouTube e montar vídeos longos',
+  text2video: 'buscar imagens, gerar a narração e montar o vídeo do roteiro',
+  shorts: 'publicar Shorts direto no seu canal',
+  thumbs: 'gerar thumbnails com as fontes e efeitos do PC',
+  channel: 'guardar o acesso ao seu canal com segurança',
+  social: 'publicar nas redes pelas suas contas',
+  voice: 'gerar vozes com os modelos instalados no PC',
+  clone: 'clonar voz, que precisa da força do PC',
+  tts: 'gerar narração com as vozes do PC',
+  home: 'acompanhar o motor e o modo celular',
+  clips: 'cortar vídeos longos ou links do YouTube com reenquadramento no rosto',
+  captions: 'legendar vídeos longos e editar a legenda palavra por palavra',
+  autoedit: 'o Auto-Editor completo (cor, zooms, mixagem e masterização de áudio)',
+  brands: 'aplicar marcas e kits visuais nos renders',
+  cloud: 'sincronizar renders com a nuvem',
+  admin: 'administrar usuários',
+}
+
+function NeedsPc({ page, open }: { page: Page; open: (m: 'clips' | 'captions' | 'silence') => void }) {
+  const alt = IN_BROWSER[page]
+  return (
+    <div className="glass glass-hud max-w-2xl p-6 text-sm text-slate-300">
+      <p className="text-base font-semibold text-slate-100">Este módulo usa o ClipForge do PC.</p>
+      <p className="mt-2">Aqui ele serve para {NEEDS[page] ?? 'processar vídeos com a força do PC'}. Isso roda no app instalado no seu computador, que precisa estar ligado.</p>
+      <div className="mt-4 grid gap-2 rounded-xl bg-slate-950/40 p-4">
+        <p className="label">Funciona sem o PC, em qualquer aparelho</p>
+        <p>Cortes virais com legenda, tirar silêncios, legendar e baixar a legenda em .srt. Tudo no navegador, e os vídeos ficam salvos no aparelho.</p>
+        <p className="label mt-2">Precisa do PC ligado</p>
+        <p>Link do YouTube, vídeos longos, Texto para Vídeo, vozes e clonagem, marcas, thumbnails e publicação nas redes.</p>
+      </div>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {alt && <button className="btn btn-primary" onClick={() => open(alt.mode)}>{alt.label}</button>}
+        {!alt && <button className="btn btn-primary" onClick={() => open('clips')}>Abrir o editor do navegador</button>}
+        <button className="btn btn-ghost" onClick={() => connectPc(true)}>Conectar ao PC</button>
+      </div>
+    </div>
+  )
+}
+
+/** Aviso do modo navegador: tudo roda aqui; o PC e um turbo opcional. */
+function BrowserMode({ offline }: { offline: boolean }) {
+  const [open, setOpen] = useState(offline)
   const [url, setUrl] = useState(engineBase())
   return (
-    <div className="relative z-10 grid min-h-full place-items-center p-4">
-      <div className="glass glass-hud w-full max-w-lg p-7 text-sm text-slate-300">
-        <div className="mb-5 flex items-center gap-3">
-          <img src="/logo.svg" className="h-12 w-12" />
-          <div>
-            <p className="font-hud text-3xl leading-none tracking-widest neon-text">CLIPFORGE</p>
-            <p className="text-xs text-slate-400">Procurando o motor no seu PC...</p>
-          </div>
-        </div>
-        <p>Este site é só a interface. Login, vídeos e processamento ficam no motor do seu PC.</p>
-        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-slate-300">
-          <li>No PC, abra <code className="font-mono">scripts\iniciar.bat</code> e espere a janela preta mostrar o endereço.</li>
-          <li>Se o Chrome perguntar sobre acessar dispositivos da rede local, clique em <b>Permitir</b>.</li>
-          <li>Esta página conecta sozinha e pede o login.</li>
-        </ol>
-        <p className="mt-3 text-xs text-slate-400">
-          Firefox, Safari, Brave e janela anônima bloqueiam essa conexão: neles, use{' '}
-          <a className="underline" href={engineBase() + '/'}>{engineBase()}</a> direto. No celular, use o QR code do Painel.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="label">Endereço do motor</span>
-          <input className="field !w-56 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <button className="btn btn-ghost !py-1" onClick={() => { setEngineBase(url); location.reload() }}>Salvar</button>
-        </div>
-        <div className="mt-4 border-t border-white/10 pt-4">
-          <p className="text-xs text-slate-400">Sem o PC por perto? Vídeos curtos podem ser editados aqui mesmo, no aparelho.</p>
-          <button className="btn btn-primary mt-2 !py-1" onClick={onDevice}>Editar neste aparelho</button>
+    <div className="mb-5 rounded-xl border border-cyan-400/25 bg-cyan-950/20 px-4 py-3 text-sm text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p>{offline
+          ? <><b className="text-amber-200">O ClipForge do PC não respondeu.</b> Continue editando aqui no navegador, ou abra o app no PC e tente de novo.</>
+          : <><b className="text-cyan-100">Funciona em qualquer aparelho.</b> Os vídeos são editados e salvos aqui mesmo, nada é enviado.</>}</p>
+        <div className="flex gap-2">
+          {offline && <button className="btn btn-ghost !py-1" onClick={() => location.reload()}>Tentar de novo</button>}
+          {offline
+            ? <button className="btn btn-ghost !py-1" onClick={() => connectPc(false)}>Usar só o navegador</button>
+            : <button className="btn btn-ghost !py-1" onClick={() => setOpen((o) => !o)}>Tem o ClipForge no PC?</button>}
         </div>
       </div>
+      {open && !offline && (
+        <div className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-400">
+          <p>Com o ClipForge aberto no seu PC, este site usa a força dele para vídeos longos, link do YouTube, Auto-Editor completo, voz e publicação.
+            No Chrome, se aparecer um pedido para acessar dispositivos da rede local, clique em Permitir.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input className="field !w-56 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />
+            <button className="btn btn-primary !py-1" onClick={() => { setEngineBase(url); connectPc(true) }}>Conectar ao PC</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

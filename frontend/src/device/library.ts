@@ -1,5 +1,5 @@
 // "Salvos neste aparelho": guarda os videos gerados no IndexedDB do navegador (nao sai do aparelho).
-export type SavedClip = { id: string; title: string; text: string; created: number; duration: number; blob: Blob }
+export type SavedClip = { id: string; title: string; text: string; created: number; duration: number; blob: Blob; srt?: string }
 
 function db(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {

@@ -24,10 +24,10 @@ export function NetBadge({ id, size = 28 }: { id: string; size?: number }) {
 }
 
 /** Hook com as contas vinculadas (atualiza quando voltar do OAuth). */
-export function usePlatforms() {
+export function usePlatforms(enabled = true) {
   const [platforms, setPlatforms] = useState<Platform[]>([])
   const [error, setError] = useState<string | null>(null)
-  const load = () => api.accounts().then((r) => setPlatforms(r.platforms)).catch((e) => setError(e.message))
+  const load = () => { if (enabled) api.accounts().then((r) => setPlatforms(r.platforms)).catch((e) => setError(e.message)) }
   useEffect(() => {
     load()
     // a janelinha de autorizacao avisa por aqui quando termina
