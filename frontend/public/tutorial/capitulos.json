@@ -1,5 +1,5 @@
 {
-  "duracao": 112,
+  "duracao": 89,
   "capitulos": [
     {
       "id": "intro",
@@ -9,57 +9,57 @@
     {
       "id": "areas",
       "titulo": "As 3 áreas",
-      "inicio": 8.1
+      "inicio": 6.5
     },
     {
       "id": "painel",
       "titulo": "Ligar o motor",
-      "inicio": 17.3
+      "inicio": 13.2
     },
     {
       "id": "cortes",
       "titulo": "Cortes",
-      "inicio": 28.9
+      "inicio": 22
     },
     {
       "id": "templates",
       "titulo": "Templates",
-      "inicio": 38.1
+      "inicio": 29.6
     },
     {
       "id": "legendas",
       "titulo": "Legendas",
-      "inicio": 45.5
+      "inicio": 35.2
     },
     {
       "id": "autoedit",
       "titulo": "Auto-Editor",
-      "inicio": 54.8
+      "inicio": 43.2
     },
     {
       "id": "youtube",
       "titulo": "YouTube: Estúdio",
-      "inicio": 64.7
+      "inicio": 51.4
     },
     {
       "id": "shorts",
       "titulo": "Shorts, Thumbnails e Canal",
-      "inicio": 73.9
+      "inicio": 57.9
     },
     {
       "id": "redes",
       "titulo": "Redes Sociais",
-      "inicio": 82.3
+      "inicio": 65.8
     },
     {
       "id": "extras",
       "titulo": "Marcas, Fila e Nuvem",
-      "inicio": 93.1
+      "inicio": 75.5
     },
     {
       "id": "final",
       "titulo": "Resumo",
-      "inicio": 102.4
+      "inicio": 82.4
     }
   ]
 }
