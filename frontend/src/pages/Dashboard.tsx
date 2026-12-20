@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Activity, Captions, Cpu, Scissors, Smartphone, Wand } from 'lucide-react'
 import { api, type Job } from '../lib/api'
 import { Card } from '../components/ui'
+import { InstallApp } from '../components/InstallApp'
 import type { Page } from '../App'
 
 const KIND: Record<string, string> = { transcribe: 'Transcrição', captions_render: 'Legenda queimada', clips: 'Cortes',
@@ -27,6 +28,7 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
 
   return (
     <div className="grid grid-cols-1 gap-5">
+      <InstallApp />
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         {modules.map((m) => (
           <button key={m.id} onClick={() => go(m.id)} className="glass glass-hud group p-6 text-left transition hover:-translate-y-1">

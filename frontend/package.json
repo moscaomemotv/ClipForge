@@ -12,10 +12,12 @@
     "predev": "node scripts/copy-fonts.mjs"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@remotion/bundler": "^4.0.550",
     "@remotion/player": "^4.0.550",
     "@remotion/renderer": "^4.0.550",
     "lucide-react": "^1.94.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remotion": "^4.0.550"

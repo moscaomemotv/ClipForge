@@ -117,6 +117,14 @@ Segurança e privacidade da voz clonada:
 - Os últimos cortes continuam na tela depois de recarregar a página.
 - `iniciar.bat` recompila a interface sozinho, então atualizações entram ao abrir.
 
+## Editar no próprio aparelho (celular ou PC, sem o motor)
+
+A tela **Ferramentas → No aparelho** faz cortes virais e legendas dentro do navegador, sem depender do PC ligado:
+- Escolha um vídeo da galeria, o estilo da legenda e o formato (9:16 centralizado, 9:16 com fundo desfocado ou original).
+- A fala é reconhecida pelo Whisper no próprio aparelho (WebGPU quando existe; senão WebAssembly). O modelo é baixado uma vez (40 a 250 MB) e fica guardado.
+- O vídeo é gerado com o codificador do próprio aparelho (WebCodecs) e fica em **Salvos neste aparelho**. **Salvar** abre o menu do celular para mandar para a galeria.
+- Funciona no Chrome (Android/PC) e no Safari do iPhone com iOS 17 ou mais novo. Melhor para vídeos de até ~15 minutos; vídeo longo ou link do YouTube continuam pelo PC.
+
 ## Usar pelo celular (Wi-Fi de casa)
 
 1. No PC, abra `scripts\iniciar-celular.bat` (em vez do `iniciar.bat`).
