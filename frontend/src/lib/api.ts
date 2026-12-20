@@ -90,7 +90,8 @@ export const api = {
 
   // conta
   authConfig: () => req<AuthConfig>('GET', '/auth/config'),
-  sendCode: (target: { phone?: string; email?: string }) => req<{ ok: boolean; sent_to: string }>('POST', '/auth/otp', target),
+  sendCode: (target: { phone?: string; email?: string }) =>
+    req<{ ok: boolean; sent_to: string; link?: boolean }>('POST', `/auth/otp?next=${encodeURIComponent('/' + location.hash)}`, target),
   verifyCode: (target: { phone?: string; email?: string }, code: string) =>
     req<{ ok: boolean; user: User }>('POST', '/auth/verify', { ...target, code }),
   logout: () => req('POST', '/auth/logout'),

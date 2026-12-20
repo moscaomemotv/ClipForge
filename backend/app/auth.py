@@ -314,16 +314,33 @@ def _target(body: OtpReq) -> tuple[str, str]:
 
 
 @router.post("/otp")
-def send_otp(body: OtpReq, request: Request) -> dict[str, Any]:
+def send_otp(body: OtpReq, request: Request, next: str | None = None) -> JSONResponse:  # noqa: A002
+    """Envia o codigo (SMS) ou o e-mail de entrada.
+
+    No e-mail vai o link padrao do Supabase (o plano gratis nao deixa editar o template para mostrar
+    o codigo). O link e PKCE: volta em /auth/callback?code=... e so vira sessao neste navegador,
+    porque o verificador fica num cookie httpOnly cifrado. Se o template tiver {{ .Token }}, o
+    codigo digitado tambem funciona (/auth/verify)."""
     kind, value = _target(body)
     ip = request.client.host if request.client else "?"
     if not _otp_limit.allow(f"{ip}:{value}"):
         raise HTTPException(429, "Muitos pedidos de codigo. Espere um minuto.")
+    payload: dict[str, Any] = {kind: value, "create_user": True}
+    verifier = None
+    if kind == "email":
+        verifier, challenge = security.pkce_pair()
+        payload.update({"code_challenge": challenge, "code_challenge_method": "s256"})
     try:
-        _sb("POST", "/otp", json_body={kind: value, "create_user": True})
+        _sb("POST", "/otp", json_body=payload,
+            params={"redirect_to": f"{base_url(request)}/auth/callback"} if verifier else None)
     except AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return {"ok": True, "sent_to": value}
+    resp = JSONResponse({"ok": True, "sent_to": value, "link": bool(verifier)})
+    if verifier:
+        resp.set_cookie(PKCE_COOKIE, security.encrypt(json.dumps({"v": verifier, "n": _safe_next(next)})),
+                        max_age=3600, httponly=True, samesite="lax", secure=request.url.scheme == "https",
+                        path="/auth")
+    return resp
 
 
 @router.post("/verify")

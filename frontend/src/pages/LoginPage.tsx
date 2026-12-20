@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { KeyRound, Loader2, Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react'
 import { api, engineBase, type AuthConfig, type User } from '../lib/api'
 import { ErrorNote } from '../components/ui'
@@ -30,7 +30,7 @@ const SOCIAL = [
 ]
 
 export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: User) => void }) {
-  const [mode, setMode] = useState<'phone' | 'email'>('phone')
+  const [mode, setMode] = useState<'phone' | 'email'>(cfg.providers?.phone ? 'phone' : 'email')
   const [value, setValue] = useState('')
   const [code, setCode] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -40,10 +40,20 @@ export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: Us
   // o login cria um cookie do proprio motor; na versao publicada (Vercel) ele precisa ser feito no PC
   const remote = engineBase() !== ''
   const target = mode === 'phone' ? { phone: value } : { email: value }
+  const [viaLink, setViaLink] = useState(false)
+
+  // Entrou pelo link do e-mail em outra aba: esta aba percebe e entra tambem.
+  useEffect(() => {
+    if (!sentTo || !viaLink) return
+    const t = setInterval(() => {
+      api.authConfig().then((c) => { if (c.user) { history.replaceState(null, '', location.pathname + location.hash); onLogged(c.user) } }).catch(() => {})
+    }, 2500)
+    return () => clearInterval(t)
+  }, [sentTo, viaLink])
 
   async function send(e: React.FormEvent) {
     e.preventDefault(); setError(null); setBusy(true)
-    try { setSentTo((await api.sendCode(target)).sent_to); setCode('') } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+    try { const r = await api.sendCode(target); setViaLink(!!r.link); setSentTo(r.sent_to); setCode('') } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
   async function verify(e: React.FormEvent) {
     e.preventDefault(); setError(null); setBusy(true)
@@ -119,13 +129,20 @@ export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: Us
                   onChange={(e) => setValue(e.target.value)} />
                 <button className="btn btn-primary" disabled={busy || !value}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  Receber código {mode === 'phone' ? 'por SMS' : 'por e-mail'}
+                  {mode === 'phone' ? 'Receber código por SMS' : 'Receber link de entrada por e-mail'}
                 </button>
               </form>
             ) : (
               <form onSubmit={verify} className="grid gap-3">
-                <p className="text-sm text-slate-300">Digite o código enviado para <b>{sentTo}</b>.</p>
-                <input className="field text-center font-mono text-2xl tracking-[.4em]" autoFocus required inputMode="numeric"
+                {viaLink ? (
+                  <div className="rounded-xl border border-cyan-400/25 bg-cyan-950/30 p-3 text-sm text-cyan-50">
+                    <p className="flex items-center gap-2 font-semibold"><Mail className="h-4 w-4" />Confira o e-mail enviado para {sentTo}</p>
+                    <p className="mt-1 text-cyan-100/80">Clique em <b>Sign in</b> no e-mail, <b>neste mesmo navegador</b>. Esta tela entra sozinha assim que você clicar.</p>
+                    <p className="mt-2 flex items-center gap-2 text-xs text-cyan-100/60"><Loader2 className="h-3.5 w-3.5 animate-spin" />Aguardando o clique no link… (veja também o spam)</p>
+                  </div>
+                ) : <p className="text-sm text-slate-300">Digite o código enviado para <b>{sentTo}</b>.</p>}
+                {viaLink && <p className="text-xs text-slate-400">Se o e-mail trouxer um código de números, digite aqui:</p>}
+                <input className="field text-center font-mono text-2xl tracking-[.4em]" autoFocus={!viaLink} required inputMode="numeric"
                   autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
                 <button className="btn btn-primary" disabled={busy || code.length < 4}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}Entrar
