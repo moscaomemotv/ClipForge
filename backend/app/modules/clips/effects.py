@@ -74,7 +74,8 @@ def _smooth(u: str) -> str:
 
 def zoom_term(p: dict[str, float]) -> str:
     if p["ramp"] == -1:
-        return f"{p['z']:.4f}*{_smooth(f'clip(it/{max(p['e'], 0.1):.3f},0,1)')}"
+        up = _smooth(f"clip(it/{max(p['e'], 0.1):.3f},0,1)")
+        return f"{p['z']:.4f}*{up}"
     if p["ramp"] == -2:   # respira: entra e sai devagar, periodo = rin
         return f"{p['z']:.4f}*(1-cos(2*PI*it/{p['rin']:.3f}))/2"
     rin, rout = p.get("rin", p["ramp"]), p.get("rout", p["ramp"])
