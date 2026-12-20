@@ -72,6 +72,15 @@ O resultado mostra a linha do tempo do que foi escolhido (tempo, frase, tema, or
 
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
+### Texto para Vídeo: roteiro → vídeo completo (v0.7)
+
+Em **YouTube > Texto para Vídeo**: cole o roteiro (ou só uma ideia curta), escolha **9:16** ou **16:9**, o **template** da galeria (cores, fontes, fundo grid/neon, estilo de legenda e efeitos) e a **intensidade** (Sutil, Equilibrada, Dinâmica).
+
+1. **Narração**: vozes do `edge-tts` (grátis, PT-BR masculinas e femininas) com velocidade e tom. O próprio serviço devolve o **tempo exato de cada palavra**, então legenda, imagens e efeitos ficam sincronizados sem rodar o Whisper. Também funcionam as vozes locais (Piper) e a sua voz clonada (área Voz). Ou envie o **seu próprio áudio** (o Whisper transcreve e divide pela fala).
+2. **Cenas de 3 a 6 s**: o roteiro é dividido em cenas (usa o Diretor de Edição `core/scene_planner.py` quando ele existe; senão, regras locais com o mesmo `timeline.json`). Cada cena ganha palavra-chave, tipo (gancho, lista numerada, comparação, negação com risco, número grande ou só imagem) e uma imagem: **pasta local** (`assets/broll`, `data/t2v_midias` ou `CLIPFORGE_T2V_MEDIA_DIR`), **Pexels** (`CLIPFORGE_PEXELS_API_KEY`), **Pixabay** (`CLIPFORGE_PIXABAY_API_KEY`), **Openverse** (sem chave), **ícone do tema** (offline) ou **IA de imagem** (conector `CLIPFORGE_IMAGE_AI`, veja `backend/app/modules/text2video/ai_image.py`: Stable Diffusion local A1111/Forge, qualquer API HTTP ou um módulo Python seu).
+3. **Storyboard**: cards de cada cena com a imagem animada, o texto, a palavra-chave, o tipo, o movimento (Ken Burns) e a transição. Dá para trocar a imagem (busca, upload, ícone, IA), editar o texto (só a fala daquela cena é refeita), reordenar, apagar e criar cenas.
+4. **Gerar vídeo**: Ken Burns em todas as imagens, transições suaves, legenda dinâmica do template, elementos por cima (pílula do gancho, lista marcando item por item, comparação, texto riscado), efeitos sonoros e trilha de `assets/music` com **auto-ducking**. Sai com capa/thumbnail, texto do post e `timeline.json`, com botões de **Revisão rápida** e publicação nas **Redes Sociais**.
+
 ### Área Voz: trocar a voz da IA, clonar a sua voz e texto em voz (v0.6)
 
 Nova área **Voz** no menu, com 3 páginas:

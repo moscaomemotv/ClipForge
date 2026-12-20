@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
-  Share2, Wand, Wrench, SquarePlay, AudioLines, Mic, UserRound, Camera as Instagram, Music2, ThumbsUp, Flame, Crown, Smartphone } from 'lucide-react'
+  Share2, Wand, Wrench, SquarePlay, AudioLines, Mic, UserRound, Camera as Instagram, Music2, ThumbsUp, Flame, Crown, FileVideo, Smartphone } from 'lucide-react'
 import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
 import { setCloudUser } from './lib/cloud'
 import { LoginPage } from './pages/LoginPage'
 import { AdminPage } from './pages/AdminPage'
 import { YouTubeStudioPage } from './pages/YouTubeStudioPage'
+import { TextToVideoPage } from './pages/TextToVideoPage'
 import { SocialPage } from './pages/SocialPage'
 import { ThumbnailsPage } from './pages/ThumbnailsPage'
 import { AccountsPanel, OAuthNotice, usePlatforms } from './components/Social'
@@ -22,7 +23,7 @@ import { ClonePage, TtsPage, VoicesPage } from './pages/VoicePages'
 // editor no proprio aparelho: carregado so quando aberto (Whisper + WebCodecs sao pesados)
 const DevicePage = lazy(() => import('./pages/DevicePage').then((m) => ({ default: m.DevicePage })))
 
-export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
+export type Page = 'youtube' | 'text2video' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
   | 'voice' | 'clone' | 'tts' | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud' | 'device'
 type Area = 'youtube' | 'social' | 'voice' | 'tools'
 
@@ -35,6 +36,7 @@ const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
 
 const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'youtube', label: 'Estúdio', icon: Clapperboard, area: 'youtube' },
+  { id: 'text2video', label: 'Texto para Vídeo', icon: FileVideo, area: 'youtube' },
   { id: 'shorts', label: 'Shorts', icon: Scissors, area: 'youtube' },
   { id: 'thumbs', label: 'Thumbnails', icon: ImageIcon, area: 'youtube' },
   { id: 'channel', label: 'Canal', icon: Link2, area: 'youtube' },
@@ -196,6 +198,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {offline && page !== 'cloud' && page !== 'device' && <EngineOffline go={() => setPage('device')} />}
         <OAuthNotice />
         {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
+        {page === 'text2video' && <TextToVideoPage platforms={platforms} />}
         {page === 'shorts' && <SocialPage platforms={platforms} reload={reloadAccounts} fixed={['youtube']} />}
         {page === 'thumbs' && <ThumbnailsPage />}
         {page === 'channel' && <AccountsPanel only={['youtube']} title="Canal do YouTube" platforms={platforms} reload={reloadAccounts} />}

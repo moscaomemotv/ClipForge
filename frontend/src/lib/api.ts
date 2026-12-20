@@ -135,6 +135,19 @@ export const api = {
   voiceDelete: (id: string) => req('DELETE', `/api/voice/profiles/${id}`),
   voiceConsent: (id: string) => req<any>('GET', `/api/voice/profiles/${id}/consent`),
   voiceSampleUrl: (id: string) => engine(`/api/voice/profiles/${id}/sample`),
+  // texto para video
+  t2vOptions: () => req<T2VOptions>('GET', '/api/t2v/options'),
+  t2vPlan: (body: any) => req<Job>('POST', '/api/t2v/plan', body),
+  t2vProjects: () => req<T2VProjectItem[]>('GET', '/api/t2v/projects'),
+  t2vProject: (id: string) => req<T2VProject>('GET', `/api/t2v/projects/${id}`),
+  t2vSave: (id: string, body: any) => req<T2VProject>('PUT', `/api/t2v/projects/${id}`, body),
+  t2vDelete: (id: string) => req('DELETE', `/api/t2v/projects/${id}`),
+  t2vNarrate: (id: string) => req<Job>('POST', `/api/t2v/projects/${id}/narrate`),
+  t2vRender: (id: string) => req<Job>('POST', `/api/t2v/projects/${id}/render`),
+  t2vSearch: (q: string, provider: string, format: string, q_en = '') =>
+    req<{ results: T2VCandidate[] }>('GET', `/api/t2v/search?${new URLSearchParams({ q, provider, format, q_en })}`),
+  t2vPick: (id: string, sid: string, body: { candidate?: T2VCandidate; provider?: 'icon' | 'ai'; prompt?: string }) =>
+    req<T2VProject>('POST', `/api/t2v/projects/${id}/scenes/${sid}/image`, body),
   networks: () => req<Record<string, Network>>('GET', '/api/social/networks'),
   socialRun: (body: any) => req<Job>('POST', '/api/social/run', body),
   publish: (body: { account_id: string; video: string; meta: any }) => req<Job>('POST', '/api/publish', body),
@@ -177,6 +190,42 @@ export type VoiceCatalog = { voices: VoiceInfo[]; profiles: VoiceProfile[]; sett
   preview_text: string; max_text: number }
 
 /** Envia a amostra de voz (arquivo ou gravacao) com a declaracao de consentimento. */
+export type T2VImage = { file: string; kind: 'image' | 'video' | 'card'; source: string; credit?: string; url?: string }
+export type T2VScene = {
+  id: string; type: string; start: number; end: number; text: string; keyword: string; query: string; query_en?: string
+  data: any; zoom: string; kenburns: string; transition: string; enabled: boolean; reason?: string; prompt?: string
+  image: T2VImage | null; audio?: { file: string; seconds: number; url?: string } | null; stale?: boolean
+}
+export type T2VProject = {
+  id: string; title: string; format: '9:16' | '16:9'; mode: 'tts' | 'upload'; template: string | null; theme: any
+  intensity: string; voice: { ref: string; rate: number; pitch: number }; images: { provider: string }
+  music: any; sfx: any; scenes: T2VScene[]; audio: any; notes?: string[]; planner?: string; input: any
+  last_render?: { video: string } | null
+}
+export type T2VProjectItem = { id: string; title: string; format: string; scenes: number; updated_at: number; thumb: string | null; last_video: string | null }
+export type T2VCandidate = { provider: string; id: string; thumb: string; url: string; kind: string; credit: string }
+export type T2VOptions = {
+  voices: Record<string, string>; default_voice: string
+  templates: { id: string; name: string; niche: string; accent: string; font: string; description: string; dark_grid: boolean }[]
+  images: { local: number; pexels: boolean; pixabay: boolean; openverse: boolean; ai: boolean; media_dirs: string[] }
+  ai: { enabled: boolean; kind: string | null }; music: string[]
+  types: Record<string, string>; kenburns: Record<string, string>; transitions: Record<string, string>
+  intensities: string[]; formats: string[]
+}
+
+/** Upload de arquivo para o motor (multipart) devolvendo o JSON. */
+export async function uploadTo<T>(url: string, file: File): Promise<T> {
+  const fd = new FormData()
+  fd.append('file', file)
+  const res = await fetch(engine(url), { method: 'POST', body: fd, credentials: remoteEngine() ? 'include' : 'same-origin' })
+  if (!res.ok) {
+    let msg = res.statusText
+    try { msg = (await res.json()).detail ?? msg } catch { /* sem json */ }
+    throw new Error(String(msg))
+  }
+  return absolutize(await res.json())
+}
+
 export async function uploadVoiceSample(file: Blob, filename: string, fields: Record<string, string>): Promise<VoiceProfile> {
   const fd = new FormData()
   fd.append('file', file, filename)

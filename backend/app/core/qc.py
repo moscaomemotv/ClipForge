@@ -26,12 +26,17 @@ def run_qc(video: Path, target_lufs: float = -14.0) -> dict[str, Any]:
     dur = float(info.get("duration") or 0)
     checks = []
     w, h = info.get("width"), info.get("height")
-    checks.append(_check("res", "Resolução 1080x1920", (w, h) == (1080, 1920), f"{w}x{h}"))
+    horizontal = bool(w and h and w > h)
+    checks.append(_check("res", "Resolução 1920x1080" if horizontal else "Resolução 1080x1920",
+                         (w, h) == ((1920, 1080) if horizontal else (1080, 1920)), f"{w}x{h}"))
     fps = float(info.get("fps") or 0)
     checks.append(_check("fps", "FPS (24 a 60)", 23.9 <= fps <= 60.5, f"{fps:g} fps"))
-    checks.append(_check("dur", "Duração para Reels/TikTok/Shorts",
-                         True if dur <= 90 else (None if dur <= 180 else False),
-                         f"{dur:.1f} s" + ("" if dur <= 90 else " (Reels aceita até 90 s; Shorts até 3 min)")))
+    if horizontal:
+        checks.append(_check("dur", "Duração para YouTube", dur >= 1, f"{dur:.1f} s"))
+    else:
+        checks.append(_check("dur", "Duração para Reels/TikTok/Shorts",
+                             True if dur <= 90 else (None if dur <= 180 else False),
+                             f"{dur:.1f} s" + ("" if dur <= 90 else " (Reels aceita até 90 s; Shorts até 3 min)")))
     blacks = _detect(video, "blackdetect=d=0.1:pix_th=0.10", None,
                      r"black_start:([\d.]+)\s+black_end:([\d.]+)")
     start_black = any(a <= 0.05 for a, _ in blacks)
