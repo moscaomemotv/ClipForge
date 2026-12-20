@@ -42,12 +42,21 @@ function absolutize<T>(data: T): T {
   return data
 }
 
+export type User = { id: string; role: 'admin' | 'user'; features: Record<string, any>; name: string; email: string | null; phone: string | null; avatar: string | null; provider: string | null }
+export type AuthConfig = { enabled: boolean; providers: Record<string, boolean>; user: User | null }
+
+/** Sessao expirada ou login exigido: o App mostra a tela de login. */
+export const LOGIN_EVENT = 'clipforge:login'
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(engine(url), {
     method,
+    // o login e um cookie httpOnly do proprio motor: o JavaScript nunca ve token nenhum
+    credentials: 'same-origin',
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (res.status === 401 && !url.startsWith('/auth/')) window.dispatchEvent(new Event(LOGIN_EVENT))
   if (!res.ok) {
     let msg = res.statusText
     try { msg = (await res.json()).detail ?? msg } catch { /* sem json */ }
@@ -78,7 +87,47 @@ export const api = {
   renderClip: (body: any) => req<Job>('POST', '/api/clips/render', body),
   runAutoEdit: (media_id: string, options: any, model?: string) =>
     req<Job>('POST', '/api/autoedit/run', { media_id, options, model }),
+
+  // conta
+  authConfig: () => req<AuthConfig>('GET', '/auth/config'),
+  sendCode: (target: { phone?: string; email?: string }) => req<{ ok: boolean; sent_to: string }>('POST', '/auth/otp', target),
+  verifyCode: (target: { phone?: string; email?: string }, code: string) =>
+    req<{ ok: boolean; user: User }>('POST', '/auth/verify', { ...target, code }),
+  logout: () => req('POST', '/auth/logout'),
+  loginUrl: (provider: string) => engine(`/auth/login/${provider}?next=${encodeURIComponent('/' + location.hash)}`),
+
+  adminOverview: () => req<any>('GET', '/api/admin/overview'),
+  adminRevoke: (id: string) => req('POST', `/api/admin/sessions/${id}/revoke`),
+
+  // redes e YouTube
+  accounts: () => req<{ platforms: Platform[] }>('GET', '/api/accounts'),
+  connectUrl: (platform: string) => engine(`/accounts/connect/${platform}`),
+  disconnect: (id: string) => req('DELETE', `/api/accounts/${id}`),
+  youtubeOptions: () => req<YoutubeOptions>('GET', '/api/youtube/options'),
+  youtubeEdit: (body: any) => req<Job>('POST', '/api/youtube/edit', body),
+  thumbnails: (body: any) => req<Job>('POST', '/api/youtube/thumbnail', body),
+  narration: (body: any) => req<Job>('POST', '/api/youtube/narration', body),
+  networks: () => req<Record<string, Network>>('GET', '/api/social/networks'),
+  socialRun: (body: any) => req<Job>('POST', '/api/social/run', body),
+  publish: (body: { account_id: string; video: string; meta: any }) => req<Job>('POST', '/api/publish', body),
+
+  // nuvem (o backend fala com o Supabase em nome do usuario)
+  cloudList: () => req<any[]>('GET', '/api/cloud/renders'),
+  cloudAdd: (r: any) => req<any>('POST', '/api/cloud/renders', r),
+  cloudDelete: (id: string) => req('DELETE', `/api/cloud/renders/${id}`),
+  cloudUpload: (id: string) => req<{ storage_path: string }>('POST', `/api/cloud/renders/${id}/upload`),
+  cloudLink: (id: string) => req<{ url: string }>('POST', `/api/cloud/renders/${id}/link`),
 }
+
+export type Account = { id: string; platform: string; account_id: string; name: string; avatar: string | null; extra: any }
+export type Platform = { id: string; label: string; publish: boolean; help: string; provider: string | null
+  configured: boolean; redirect_uri: string | null; accounts: Account[] }
+export type Network = { label: string; max_dur: number; ideal: [number, number]; tip: string }
+export type StyleInfo = { label: string; emoji: string; description: string; voice: string
+  sfx: { zoom: string[]; cut: string[]; intro: string | null; density: number; volume: number }
+  music: { mood: string; volume: number; duck: number } }
+export type YoutubeOptions = { styles: Record<string, StyleInfo>; voices: Record<string, string>; sfx: string[]
+  music: string[]; tts_voices: Record<string, string> }
 
 export function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
   return new Promise((resolve, reject) => {

@@ -12,12 +12,17 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, db, lan, worker
-from .core import brands, ffmpeg, media, motion_engine, qc, subtitles, templates
+from . import accounts, auth, cloud, config, db, lan, worker
+from . import publish as _publish  # noqa: F401  (registra o job de publicacao)
+from .core import brands, ffmpeg, media, motion_engine, qc, sfx, subtitles, templates
 from .modules import captions
 from .modules.autoedit import color as ae_color
 from .modules.autoedit import pipeline as ae_pipeline
 from .modules.clips import pipeline as _clips  # noqa: F401  (registra os jobs)
+from .modules.social import pipeline as social
+from .modules.youtube import pipeline as yt
+from .modules.youtube import styles as yt_styles
+from .modules.youtube import voice as yt_voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -27,13 +32,30 @@ async def lifespan(_app: FastAPI):
 
     db.init_db()
     ensure_luts()
+    sfx.ensure_sfx()
     worker.start()
     yield
 
 
-app = FastAPI(title="ClipForge", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="ClipForge", version="0.5.0", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)  # sem /docs publico
 # modo celular: aparelhos da rede precisam do codigo (o proprio PC nao)
 app.middleware("http")(lan.guard)
+# login (quando o Supabase esta no .env) + bloqueio de POST vindo de outros sites
+app.middleware("http")(auth.guard)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path.startswith(("/auth/", "/api/accounts", "/api/cloud")):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 # A interface pode rodar aqui mesmo (127.0.0.1:8000), no Vite (5173) ou publicada na Vercel.
 app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
                    allow_origin_regex=config.ALLOWED_ORIGIN_REGEX,
@@ -351,7 +373,8 @@ class ClipsReq(BaseModel):
 
 
 @app.post("/api/clips/run")
-def clips_run(req: ClipsReq) -> dict[str, Any]:
+def clips_run(req: ClipsReq, request: Request) -> dict[str, Any]:
+    req.n_clips = min(req.n_clips, int(auth.features(request)["max_clips"]))
     if not req.media_id and not req.url:
         raise HTTPException(400, "Envie um video ou cole um link.")
     if req.max_dur <= req.min_dur:
@@ -391,6 +414,159 @@ class AutoEditReq(BaseModel):
 def autoedit_run(req: AutoEditReq) -> dict[str, Any]:
     _404(media.get_meta, req.media_id)
     return worker.submit("autoedit", req.model_dump())
+
+
+# ------------------------------------------------------------------ area YouTube
+
+@app.get("/api/youtube/options")
+def youtube_options() -> dict[str, Any]:
+    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(),
+            "tts_voices": yt_voice.VOICES}
+
+
+class YoutubeEditReq(BaseModel):
+    media_id: str
+    style: str = "auto"
+    voice: str | None = None
+    title: str = ""
+    title_card: bool = True
+    options: dict[str, Any] = Field(default_factory=dict)      # ajustes finos (mesmo formato do Auto-Editor)
+    sfx: dict[str, Any] = Field(default_factory=dict)          # enabled, density, volume
+    music: dict[str, Any] = Field(default_factory=dict)        # enabled, file, volume, duck
+    narration: dict[str, Any] = Field(default_factory=dict)    # enabled, text, voice, rate, at
+    thumbnail: dict[str, Any] = Field(default_factory=dict)    # enabled, texts, accent, font
+    model: str | None = None
+
+
+@app.post("/api/youtube/edit")
+def youtube_edit(req: YoutubeEditReq) -> dict[str, Any]:
+    _404(media.get_meta, req.media_id)
+    if req.style != "auto" and req.style not in yt_styles.STYLES:
+        raise HTTPException(400, "Estilo desconhecido")
+    return worker.submit("youtube_edit", req.model_dump())
+
+
+class ThumbReq(BaseModel):
+    media_id: str | None = None
+    video: str | None = None        # /files/... de um resultado
+    title: str = ""
+    texts: list[str] = Field(default_factory=list)
+    accent: str | None = None
+    font: str | None = None
+    at: float | None = None         # segundo exato do quadro (opcional)
+
+
+@app.post("/api/youtube/thumbnail")
+def youtube_thumbnail(req: ThumbReq) -> dict[str, Any]:
+    if req.video:
+        req.video = req.video[req.video.find("/files/"):] if "/files/" in req.video else req.video
+    elif req.media_id:
+        _404(media.get_meta, req.media_id)
+    else:
+        raise HTTPException(400, "Escolha um video")
+    return worker.submit("thumbnail", req.model_dump())
+
+
+class NarrationReq(BaseModel):
+    text: str = Field(min_length=1, max_length=3000)
+    voice: str | None = None
+    rate: int = Field(0, ge=-50, le=50)
+    pitch: int = Field(0, ge=-30, le=30)
+
+
+@app.post("/api/youtube/narration")
+def youtube_narration(req: NarrationReq) -> dict[str, Any]:
+    return worker.submit("narration", req.model_dump())
+
+
+# ------------------------------------------------------------------ area Redes Sociais
+
+@app.get("/api/social/networks")
+def social_networks() -> dict[str, Any]:
+    return social.public()
+
+
+class SocialReq(ClipsReq):
+    networks: list[str] = Field(default_factory=lambda: ["tiktok", "instagram", "youtube"])
+
+
+@app.post("/api/social/run")
+def social_run(req: SocialReq, request: Request) -> dict[str, Any]:
+    req.n_clips = min(req.n_clips, int(auth.features(request)["max_clips"]))
+    if not req.media_id and not req.url:
+        raise HTTPException(400, "Envie um video ou cole um link.")
+    return worker.submit("social_pack", req.model_dump())
+
+
+class PublishReq(BaseModel):
+    account_id: str
+    video: str
+    meta: dict[str, Any] = Field(default_factory=dict)   # title, description, tags, privacy, kind, thumbnail, publish_at
+
+
+@app.post("/api/publish")
+def publish(req: PublishReq, request: Request) -> dict[str, Any]:
+    if not auth.features(request).get("publish"):
+        raise HTTPException(403, "Sua conta nao pode publicar")
+    owner = auth.owner(request)
+    try:
+        acc = accounts.get_account(owner, req.account_id)
+    except accounts.AccountError as e:
+        raise HTTPException(404, str(e)) from e
+    if acc["platform"] not in _publish.PUBLISHERS:
+        raise HTTPException(400, "Essa rede ainda nao aceita publicacao direta: baixe o video e poste pelo app.")
+    video = req.video[req.video.find("/files/"):] if "/files/" in req.video else req.video
+    meta = dict(req.meta)
+    if meta.get("thumbnail") and "/files/" in meta["thumbnail"]:
+        meta["thumbnail"] = meta["thumbnail"][meta["thumbnail"].find("/files/"):]
+    try:
+        _publish.local_file(video)
+    except _publish.PublishError as e:
+        raise HTTPException(404, str(e)) from e
+    return worker.submit("publish", {"owner": owner, "account_id": req.account_id, "video": video, "meta": meta,
+                                     "platform": acc["platform"], "account": acc["name"]})
+
+
+@app.get("/api/admin/overview")
+def admin_overview(request: Request) -> dict[str, Any]:
+    """Painel da conta admin: quem entrou neste PC, contas vinculadas e uso."""
+    auth.require_admin(request)
+    import json as _json
+    import time as _time
+
+    rows = db.fetchall("SELECT user_id, profile, created_at, expires_at FROM sessions ORDER BY created_at DESC")
+    users: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        p = _json.loads(r["profile"])
+        u = users.setdefault(r["user_id"], {"id": r["user_id"], "name": p.get("name"), "email": p.get("email"),
+                                            "phone": p.get("phone"), "provider": p.get("provider"),
+                                            "role": p.get("role", "user"), "last_login": r["created_at"],
+                                            "active_sessions": 0})
+        if r["expires_at"] > _time.time():
+            u["active_sessions"] += 1
+    accs = db.fetchall("SELECT owner, platform, name FROM social_accounts")
+    for u in users.values():
+        u["accounts"] = [f"{a['platform']}: {a['name']}" for a in accs if a["owner"] == u["id"]]
+    jobs = db.list_jobs(500)
+    by_kind: dict[str, int] = {}
+    for j in jobs:
+        by_kind[j["kind"]] = by_kind.get(j["kind"], 0) + 1
+    return {"users": list(users.values()), "jobs_by_kind": by_kind, "jobs_total": len(jobs),
+            "login_enabled": config.AUTH_ENABLED, "admins_configured": len(config.ADMIN_EMAILS),
+            "roles": auth.ROLE_FEATURES}
+
+
+@app.post("/api/admin/sessions/{user_id}/revoke")
+def admin_revoke(user_id: str, request: Request) -> dict[str, bool]:
+    """Derruba as sessoes de um usuario neste PC."""
+    auth.require_admin(request)
+    db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    return {"ok": True}
+
+
+app.include_router(auth.router)
+app.include_router(accounts.router)
+app.include_router(cloud.router)
 
 
 # ------------------------------------------------------------------ arquivos + frontend

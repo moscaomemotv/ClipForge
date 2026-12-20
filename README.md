@@ -17,6 +17,48 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 O Remotion é gratuito para uso individual e empresas de até 3 pessoas (licença em remotion.dev/license). Na primeira vez ele baixa um Chrome headless (~100 MB); o `instalar.bat` já faz isso.
 
+### Áreas YouTube e Redes Sociais + login (v0.5)
+
+O app agora tem 3 áreas no menu: **YouTube**, **Redes Sociais** e **Ferramentas** (os módulos de antes).
+
+| Área | O que tem |
+| --- | --- |
+| **YouTube > Estúdio** | Vídeo longo editado no **estilo** do conteúdo (Vlog, Podcast, Tutorial, Gaming, Documentário, Motivacional, Humor ou Automático, que detecta pela fala): cortes de silêncio, cor/LUT, zooms, **melhoria de voz** (natural, estúdio, rádio, clara, grave), **efeitos sonoros** encaixados nos zooms e cortes, **trilha com ducking** (abaixa quando você fala), **narração com voz de IA** opcional, título animado, **3 thumbnails virais**, sugestões de título e **descrição com capítulos**. Publica direto no canal, com agendamento. |
+| **YouTube > Shorts** | Cortes verticais do vídeo longo com título `#Shorts`, prontos para publicar no canal. |
+| **YouTube > Thumbnails** | Escolhe os quadros com rosto mais nítido e monta 3 layouts 1280×720 (rosto + texto gigante + seta, faixa amarela, selo com número). Com o pacote opcional `rembg` (`cd backend && uv pip install "rembg[cpu]"`) a pessoa é recortada com contorno branco. |
+| **YouTube > Canal** | Vincula o canal (OAuth do Google). |
+| **Redes Sociais** | Uma página para cada rede (Instagram, TikTok, Facebook, Kwai) com o vínculo da conta e a geração de vídeos só daquela rede, mais "Todas as redes" para gerar o pacote completo. Vincula Instagram e TikTok (Facebook usa a mesma conexão da Meta; Kwai é exportação manual) e gera um **pacote de cortes por rede**: duração dentro do limite de cada uma, legenda do post no tamanho certo, hashtags e chamada. Publica Reels no Instagram e vídeos no TikTok. |
+
+Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
+
+#### Login e proteção dos dados
+
+- Login com **Google**, **Apple**, **telefone (SMS)**, **código por e-mail** ou com uma rede social (**Instagram/Facebook** pela conta Meta, **TikTok** e **X**), pelo Supabase Auth. Entrar com uma rede só cria a conta no ClipForge; publicar nela exige vincular na área Redes Sociais. O Kwai não oferece login para outros apps.
+- Todo o login passa pelo motor no seu PC. O navegador recebe só um **cookie httpOnly** com um id aleatório: o JavaScript da página não consegue ler, e no banco local fica apenas o hash dele.
+- Tokens do Supabase, Google/YouTube, Meta e TikTok ficam **criptografados** (Fernet/AES) em `data/clipforge.db`, com a chave em `data/.secret_key` ou `CLIPFORGE_SECRET_KEY`. Nenhum segredo vai para o frontend ou para o GitHub.
+- **Conta administradora**: o(s) e-mail(s) em `CLIPFORGE_ADMIN_EMAILS` viram admin (tudo liberado + página Admin em Ferramentas, com quem entrou no PC e botão para derrubar sessões). O backend só dá o papel quando o e-mail vem **verificado** pelo provedor; os demais entram como usuário comum (limites ajustáveis em `ROLE_FEATURES`, `backend/app/auth.py`).
+- No Supabase, as tabelas usam **RLS**: cada conta só lê e altera os próprios dados.
+- O motor recusa POST/PUT/DELETE vindos de outros sites (proteção CSRF) e só aceita a interface publicada do projeto `clip-forge` na Vercel (antes aceitava qualquer `*.vercel.app`).
+- Sendo honesto: nada que aparece na tela fica invisível ao "Inspecionar" do navegador (o que você vê, o DevTools também vê). A proteção real é que **nenhum token ou chave secreta chega ao navegador**, então não há o que roubar inspecionando a página.
+
+#### Configurar (o que só você pode fazer)
+
+1. Copie `.env.example` para `.env` na pasta do ClipForge. As 2 linhas do Supabase já vêm preenchidas e ligam o login.
+2. **Supabase** (Authentication):
+   - URL Configuration > Redirect URLs: adicione `http://127.0.0.1:8000/auth/callback` (e `http://192.168.*.*:8000/auth/callback` para o celular).
+   - Sign In / Providers > **Google**: cole o Client ID/Secret de um OAuth do Google (pode ser o mesmo projeto do YouTube) e, no Google, autorize o retorno `https://bttoirfzknegonvzxxtg.supabase.co/auth/v1/callback`.
+   - **Apple**: precisa da conta Apple Developer (US$ 99/ano): Services ID, Team ID, Key ID e a chave .p8.
+   - **Phone**: escolha um provedor de SMS (Twilio, MessageBird, Vonage ou Textlocal) e cole as credenciais.
+   - **Facebook** (vale para quem usa Instagram) e **X / Twitter (OAuth 2.0)**: providers nativos; cole App ID/Secret (Meta) e Client ID/Secret (X) e cadastre o retorno `https://bttoirfzknegonvzxxtg.supabase.co/auth/v1/callback` nos apps.
+   - **TikTok**: Sign In / Providers > New Provider > Manual configuration, identificador `custom:tiktok`, authorize `https://www.tiktok.com/v2/auth/authorize/`, token `https://open.tiktokapis.com/v2/oauth/token/`, userinfo `https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url`, escopo `user.info.basic`. O TikTok usa nomes de parâmetro próprios (`client_key`), então pode exigir ajuste; se não funcionar, o login por TikTok fica apagado e o vínculo para publicar continua funcionando.
+   - **E-mail com código**: em Email Templates > Magic Link, inclua `{{ .Token }}` no texto para o código de 6 dígitos aparecer no e-mail.
+3. **YouTube**: no Google Cloud Console, ative a YouTube Data API v3, crie um ID OAuth "Aplicativo da Web" com o redirect `http://127.0.0.1:8000/accounts/callback/google` e cole no `.env`. Enquanto o app do Google não passar pela verificação, os vídeos enviados pela API ficam **privados** e a cota é de ~6 uploads por dia.
+4. **Instagram**: conta Profissional (Criador ou Empresa) ligada a uma Página do Facebook + app na Meta for Developers com Facebook Login for Business e as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Redirect: `http://127.0.0.1:8000/accounts/callback/meta`. Para outras pessoas usarem, a Meta exige revisão do app.
+5. **TikTok**: app no TikTok for Developers com Login Kit + Content Posting API, redirect `http://127.0.0.1:8000/accounts/callback/tiktok`. Sem a auditoria do TikTok, os posts saem como "Somente eu" (ou vão para a caixa de entrada do app como rascunho).
+6. Reinicie o `iniciar.bat`. Em YouTube > Canal e em Redes Sociais, clique em **Vincular** e aceite na tela do Google/Meta/TikTok.
+
+Com o login ligado, a versão da Vercel mostra um botão para abrir o ClipForge no PC, porque a sessão protegida mora no motor local.
+
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Instalar (uma vez)
@@ -60,16 +102,15 @@ A interface também pode ser publicada na Vercel e usar o Supabase para login e 
 | Onde | O que roda |
 | --- | --- |
 | Vercel | Interface React (pasta `frontend`) |
-| Supabase | Login por link no e-mail, tabela `renders` (histórico) e bucket privado `renders` (vídeos que você enviar) |
+| Supabase | Login (Google, Apple, telefone, e-mail), tabelas `renders` e `profiles` (RLS) e bucket privado `renders` |
 | Seu PC | FastAPI + FFmpeg + faster-whisper + OpenCV (`scripts\iniciar.bat`) |
 
 Configuração:
 
-1. **Supabase:** crie um projeto e rode `supabase/migrations/20261219000000_clipforge_init.sql` no SQL Editor. Em Authentication > URL Configuration, coloque a URL da Vercel em Site URL e Redirect URLs.
-2. **Vercel:** importe o repositório, escolha `frontend` como Root Directory e crie as variáveis `VITE_ENGINE_URL=http://127.0.0.1:8000`, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
-3. **Local:** copie `frontend/.env.example` para `frontend/.env` com as mesmas chaves do Supabase se quiser o histórico também em `127.0.0.1:8000`.
+1. **Supabase:** rode os arquivos de `supabase/migrations/` (em ordem) no SQL Editor.
+2. **Vercel:** importe o repositório e crie a variável `VITE_ENGINE_URL=http://127.0.0.1:8000`. Login e nuvem não usam variáveis da Vercel: ficam no `.env` do PC (veja acima).
 
-O motor aceita chamadas de qualquer `*.vercel.app` (ajuste com `CLIPFORGE_ALLOWED_ORIGINS` / `CLIPFORGE_ALLOWED_ORIGIN_REGEX`). No Chrome, na primeira vez, o site pede permissão para acessar a rede local: clique em Permitir.
+O motor aceita chamadas só do projeto `clip-forge` na Vercel (`https://clip-forge*.vercel.app`; ajuste com `CLIPFORGE_ALLOWED_ORIGINS` / `CLIPFORGE_ALLOWED_ORIGIN_REGEX`). No Chrome, na primeira vez, o site pede permissão para acessar a rede local: clique em Permitir.
 
 ## Desempenho em PC com GPU AMD
 

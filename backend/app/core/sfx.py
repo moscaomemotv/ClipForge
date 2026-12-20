@@ -1,0 +1,163 @@
+"""Biblioteca de efeitos sonoros gerados por sintese (numpy), sem direitos autorais.
+
+Na 1a execucao cria assets/sfx/*.wav (whoosh, swipe, pop, ding, boom, riser, click, glitch,
+bass_drop, shutter). Qualquer .wav/.mp3 que voce colocar em assets/sfx tambem aparece e pode
+ser usado nos estilos (o nome do arquivo e o id).
+"""
+from __future__ import annotations
+
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from ..config import SFX_DIR
+
+SR = 48000
+EXTS = {".wav", ".mp3", ".m4a", ".ogg"}
+
+
+def _env(n: int, attack: float, release: float) -> np.ndarray:
+    t = np.linspace(0, 1, n)
+    a = np.clip(t / max(attack, 1e-4), 0, 1)
+    r = np.clip((1 - t) / max(release, 1e-4), 0, 1)
+    return a * r
+
+
+def _lowpass_sweep(x: np.ndarray, cutoff: np.ndarray) -> np.ndarray:
+    """Passa-baixa de 1 polo com frequencia de corte variando no tempo."""
+    alpha = 1 - np.exp(-2 * np.pi * np.clip(cutoff, 20, SR / 2.2) / SR)
+    y = np.empty_like(x)
+    acc = 0.0
+    for i in range(len(x)):
+        acc += alpha[i] * (x[i] - acc)
+        y[i] = acc
+    return y
+
+
+def _noise(n: int, seed: int) -> np.ndarray:
+    return np.random.default_rng(seed).standard_normal(n)
+
+
+def _stereo(mono: np.ndarray, pan: np.ndarray | float = 0.0) -> np.ndarray:
+    pan = np.broadcast_to(np.asarray(pan, dtype=float), mono.shape)
+    left = mono * np.cos((pan + 1) * np.pi / 4)
+    right = mono * np.sin((pan + 1) * np.pi / 4)
+    return np.stack([left, right], axis=1)
+
+
+def whoosh(d: float = 0.7, seed: int = 1) -> np.ndarray:
+    n = int(SR * d)
+    t = np.linspace(0, 1, n)
+    bell = np.sin(np.pi * t) ** 2
+    x = _lowpass_sweep(_noise(n, seed), 300 + 5200 * bell)
+    x -= _lowpass_sweep(x, np.full(n, 180.0))          # tira o grave embolado
+    return _stereo(x * bell, pan=np.linspace(-0.7, 0.7, n))
+
+
+def swipe() -> np.ndarray:
+    return whoosh(0.28, seed=2)
+
+
+def pop() -> np.ndarray:
+    n = int(SR * 0.12)
+    t = np.arange(n) / SR
+    f = 900 * np.exp(-t * 28) + 260
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 38)
+    return _stereo(x)
+
+
+def ding() -> np.ndarray:
+    n = int(SR * 1.4)
+    t = np.arange(n) / SR
+    x = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * k)
+            for f, a, k in ((1318, 1.0, 3.2), (2637, 0.45, 5.0), (3951, 0.22, 7.5), (5274, 0.1, 9.0)))
+    return _stereo(x * _env(n, 0.002, 1.0))
+
+
+def boom() -> np.ndarray:
+    n = int(SR * 1.6)
+    t = np.arange(n) / SR
+    f = 38 + 70 * np.exp(-t * 9)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 2.6)
+    hit = _lowpass_sweep(_noise(n, 3), np.full(n, 900.0)) * np.exp(-t * 18) * 0.8
+    return _stereo(np.tanh(1.6 * (body + hit)))
+
+
+def bass_drop() -> np.ndarray:
+    n = int(SR * 2.0)
+    t = np.arange(n) / SR
+    f = 120 * np.exp(-t * 1.8) + 32
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.01, 0.6)
+    return _stereo(np.tanh(2.2 * x))
+
+
+def riser(d: float = 2.2) -> np.ndarray:
+    n = int(SR * d)
+    t = np.linspace(0, 1, n)
+    tone = np.sin(2 * np.pi * np.cumsum(220 + 1400 * t ** 2) / SR) * 0.35
+    air = _lowpass_sweep(_noise(n, 4), 400 + 9000 * t ** 2) * 0.9
+    return _stereo((tone + air) * t ** 1.7 * _env(n, 0.05, 0.03))
+
+
+def click() -> np.ndarray:
+    n = int(SR * 0.04)
+    t = np.arange(n) / SR
+    x = _noise(n, 5) * np.exp(-t * 260)
+    x -= _lowpass_sweep(x, np.full(n, 1500.0))
+    return _stereo(x)
+
+
+def glitch() -> np.ndarray:
+    rng = np.random.default_rng(6)
+    parts = []
+    for _ in range(7):
+        m = int(SR * rng.uniform(0.02, 0.06))
+        t = np.arange(m) / SR
+        f = rng.uniform(200, 3000)
+        sq = np.sign(np.sin(2 * np.pi * f * t))
+        parts.append(np.round(sq * rng.uniform(0.3, 1) * 6) / 6)
+        parts.append(np.zeros(int(SR * rng.uniform(0.0, 0.025))))
+    x = np.concatenate(parts)
+    return _stereo(x, pan=rng.uniform(-0.6, 0.6))
+
+
+def shutter() -> np.ndarray:
+    a, b = click(), click()
+    gap = np.zeros((int(SR * 0.07), 2))
+    return np.concatenate([a, gap, b * 0.8])
+
+
+SOUNDS = {"whoosh": whoosh, "swipe": swipe, "pop": pop, "ding": ding, "boom": boom, "bass_drop": bass_drop,
+          "riser": riser, "click": click, "glitch": glitch, "shutter": shutter}
+
+
+def write_wav(path: Path, data: np.ndarray, peak_db: float = -3.0) -> None:
+    peak = np.max(np.abs(data)) or 1.0
+    data = data / peak * (10 ** (peak_db / 20))
+    pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+
+
+def ensure_sfx() -> None:
+    SFX_DIR.mkdir(parents=True, exist_ok=True)
+    for name, fn in SOUNDS.items():
+        p = SFX_DIR / f"{name}.wav"
+        if not p.exists():
+            write_wav(p, fn())
+
+
+def list_sfx() -> list[str]:
+    return sorted(p.stem for p in SFX_DIR.iterdir() if p.suffix.lower() in EXTS) if SFX_DIR.exists() else []
+
+
+def path(name: str) -> Path | None:
+    for ext in (".wav", ".mp3", ".m4a", ".ogg"):
+        p = SFX_DIR / f"{name}{ext}"
+        if p.is_file():
+            return p
+    return None

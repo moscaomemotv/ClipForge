@@ -2,6 +2,7 @@
 import os
 import tempfile
 
+os.environ.setdefault("CLIPFORGE_LOGIN", "off")
 os.environ.setdefault("CLIPFORGE_DATA_DIR", tempfile.mkdtemp(prefix="clipforge_api_"))
 
 from fastapi.testclient import TestClient  # noqa: E402

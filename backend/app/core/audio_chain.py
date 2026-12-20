@@ -15,6 +15,7 @@ DEFAULT_AUDIO: dict[str, Any] = {
     "deesser": True,
     "loudness": -14.0,       # LUFS integrado (padrao YouTube/Spotify/Reels)
     "true_peak": -1.0,
+    "extra": "",             # filtros extras (tratamentos de voz da area YouTube)
 }
 
 
@@ -44,4 +45,6 @@ def chain(opts: dict[str, Any] | None) -> str:
         f.append("acompressor=threshold=0.089:ratio=3:attack=8:release=120:makeup=1.6:knee=3")
     if o["deesser"]:
         f.append("deesser=i=0.35:m=0.5:f=0.5:s=o")
+    if o.get("extra"):
+        f.append(str(o["extra"]))
     return ",".join(f)
