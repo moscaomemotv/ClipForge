@@ -1,0 +1,65 @@
+{
+  "id": "diario-viagem",
+  "name": "Diário de Viagem",
+  "niche": "Aventura",
+  "category": "Clean",
+  "description": "Letra de marcador escrita à mão, destaque turquesa e zoom que respira. Perfeito para trilhas e viagens.",
+  "tags": [
+    "viagem",
+    "marcador",
+    "respira"
+  ],
+  "accent": "#2EC4B6",
+  "reframe": "auto",
+  "sample": "Dia três: acordamos às cinco pra ver isso",
+  "caption": {
+    "font": "Permanent Marker",
+    "size": 78,
+    "bold": false,
+    "uppercase": false,
+    "primary": "#FFFFFF",
+    "highlight": "#2EC4B6",
+    "outline_color": "#000000",
+    "outline": 6,
+    "shadow": 3,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 22,
+    "margin_h": 7,
+    "animation": "highlight",
+    "words_per_block": 3,
+    "max_chars": 20,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "drift",
+      "intensity": 0.8,
+      "interval": 4.5
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#2EC4B6",
+      "height": 8,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#2EC4B6",
+      "color": "#06221F",
+      "font": "Permanent Marker",
+      "size": 60,
+      "position_v": 10,
+      "uppercase": false
+    }
+  }
+}

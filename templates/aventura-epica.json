@@ -1,0 +1,65 @@
+{
+  "id": "aventura-epica",
+  "name": "Aventura Épica",
+  "niche": "Aventura",
+  "category": "Cinemático",
+  "description": "Uma palavra por vez em letra condensada enorme, zoom lento cinematográfico e título em marcador.",
+  "tags": [
+    "cinemático",
+    "palavra única",
+    "push"
+  ],
+  "accent": "#FFB703",
+  "reframe": "auto",
+  "sample": "Ninguém tinha chegado até aqui antes",
+  "caption": {
+    "font": "Bebas Neue",
+    "size": 150,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FFB703",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 6,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "word",
+    "words_per_block": 1,
+    "max_chars": 14,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "push",
+      "intensity": 0.9,
+      "interval": 6.0
+    },
+    "transition": {
+      "type": "glow",
+      "intensity": 0.3
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#FFFFFF",
+      "font": "Permanent Marker",
+      "size": 72,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

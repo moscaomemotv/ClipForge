@@ -19,7 +19,8 @@ from .subtitles import DEFAULT_STYLE
 log = logging.getLogger("clipforge.templates")
 
 REFRAMES = ("auto", "center", "fit", "split")
-ZOOM_MODES = ("none", "punch", "pulse", "push")
+ZOOM_MODES = ("none", "punch", "pulse", "push", "drift")
+TRANSITIONS = ("none", "flash", "glow")
 HOOK_STYLES = ("box", "plain", "glow")
 LAYER_TYPES = ("darkGrid", "neonTitle", "neonIcons", "lineChart", "splitCompare", "numberedList", "scriptCard")
 
@@ -64,7 +65,7 @@ def normalize_motion(m: dict[str, Any] | None) -> dict[str, Any]:
     z["mode"] = z.get("mode") if z.get("mode") in ZOOM_MODES else "none"
     z["intensity"] = _num(z.get("intensity"), 0, 2, 1.0)
     z["interval"] = _num(z.get("interval"), 1.0, 20, 3.0)
-    tr["type"] = "flash" if tr.get("type") == "flash" else "none"
+    tr["type"] = tr.get("type") if tr.get("type") in TRANSITIONS else "none"
     tr["intensity"] = _num(tr.get("intensity"), 0, 1, 0.5)
     pb["enabled"] = bool(pb.get("enabled"))
     pb["color"] = _color(pb.get("color"), "#FFFFFF")
@@ -108,6 +109,7 @@ def normalize(t: dict[str, Any], fallback_id: str = "") -> dict[str, Any]:
     return {
         "id": tid,
         "name": str(t.get("name") or tid),
+        "niche": str(t.get("niche") or t.get("category") or "Outros"),
         "category": str(t.get("category") or "Outros"),
         "description": str(t.get("description") or ""),
         "tags": [str(x) for x in t.get("tags") or []][:6],
@@ -159,7 +161,7 @@ def resolve(template_id: str | None, caption: dict[str, Any] | None = None,
 def save(t: dict[str, Any]) -> dict[str, Any]:
     """Grava um template (ex.: ajustes salvos pela interface ou um clone de referencia)."""
     norm = normalize(t)
-    data = {k: norm[k] for k in ("id", "name", "category", "description", "tags", "accent", "reframe", "motion")}
+    data = {k: norm[k] for k in ("id", "name", "niche", "category", "description", "tags", "accent", "reframe", "motion")}
     data["caption"] = {k: v for k, v in norm["caption"].items() if k != "preset"}
     if norm["layers"]:
         data["layers"] = norm["layers"]

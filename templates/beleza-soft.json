@@ -1,0 +1,65 @@
+{
+  "id": "beleza-soft",
+  "name": "Beleza Soft",
+  "niche": "Beleza",
+  "category": "Clean",
+  "description": "Minúsculas delicadas com destaque rosa, fade suave e zoom que respira. Make, skincare e moda.",
+  "tags": [
+    "rosa",
+    "delicado",
+    "fade"
+  ],
+  "accent": "#FF7EB6",
+  "reframe": "auto",
+  "sample": "o segredo da minha pele em três passos",
+  "caption": {
+    "font": "Poppins",
+    "size": 64,
+    "bold": true,
+    "uppercase": false,
+    "primary": "#FFFFFF",
+    "highlight": "#FF7EB6",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 4,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 22,
+    "margin_h": 7,
+    "animation": "highlight",
+    "words_per_block": 4,
+    "max_chars": 22,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "drift",
+      "intensity": 0.7,
+      "interval": 4.0
+    },
+    "transition": {
+      "type": "glow",
+      "intensity": 0.35
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#FFFFFF",
+      "font": "Instrument Serif",
+      "size": 78,
+      "position_v": 10,
+      "uppercase": false
+    }
+  }
+}

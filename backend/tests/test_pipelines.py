@@ -215,3 +215,45 @@ def teardown_module():
         shutil.rmtree(TMP, ignore_errors=True)
     else:
         print(f"\nSaidas mantidas em {TMP}")
+
+
+def test_camera_virtual_suave():
+    """Camera parada com rosto tremendo, movimento suave quando a pessoa muda de lugar, corte seco na troca de cena."""
+    import numpy as np
+
+    from app.modules.clips import reframe
+
+    fps, n = 30.0, 300
+    samples = []
+    for f in range(0, n, 5):
+        t = f / fps
+        if f >= 200:
+            c = 0.2 + 0.01 * np.sin(t * 9)        # cena 2 (corte no frame 200)
+        elif t < 3:
+            c = 0.3 + 0.015 * np.sin(t * 11)      # tremendo: camera nao deve mexer
+        else:
+            c = 0.75                              # mudou de lugar: um movimento suave
+        if f == 50:
+            c = 0.95                              # deteccao falsa isolada: ignorar
+        samples.append((f, c))
+    a = reframe.Analysis(fps=fps, n_frames=n, width=1920, height=1080, samples=samples, cuts=[0, 200])
+    t, c, cov = reframe.plan_camera(a, 0.3164)
+    assert cov == 1.0
+    assert np.ptp(c[:80]) < 1e-6                  # plano fixo no inicio (ignora tremor e a falsa)
+    st = reframe.camera_stats(t, c, a.cuts)
+    assert st["moves"] == 1 and st["max_step"] < 0.03   # um unico movimento, sem saltos
+    assert abs(c[190] - 0.75) < 0.02 and abs(c[200] - 0.2) < 0.02   # corte seco na troca de cena
+    assert np.ptp(c[200:]) < 1e-6
+
+
+def test_zoom_suave():
+    from app.modules.clips import effects
+
+    words = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("isso muda tudo! olha so isso? agora sim".split())]
+    ev = effects.zoom_events(words, 6, {"mode": "punch", "intensity": 1, "interval": 1.5})
+    assert ev and all(e["rin"] >= 0.2 and e["rout"] >= 0.4 for e in ev)
+    assert all(b["s"] - a["e"] >= 0.7 for a, b in zip(ev, ev[1:]))   # sem sair e entrar de novo
+    assert "drift" not in effects.zoom_filter(ev, 1080, 1920, 30)
+    assert effects.zoom_events(words, 6, {"mode": "drift", "intensity": 1, "interval": 3})[0]["ramp"] == -2
+    fl = effects.flash_filter(ev, 6, {"type": "flash", "intensity": 0.5}, 1.5)
+    assert fl.startswith("eq=brightness=") and "exp(" in fl

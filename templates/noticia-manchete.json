@@ -1,6 +1,7 @@
 {
   "id": "noticia-manchete",
   "name": "Notícia / Manchete",
+  "niche": "Notícias",
   "category": "Notícia",
   "description": "Tarja vermelha de telejornal no gancho, legenda em caixa sólida e barra de progresso vermelha no topo.",
   "tags": ["tarja", "caixa", "jornal"],

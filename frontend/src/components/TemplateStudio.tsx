@@ -30,8 +30,8 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
     if (list.length && (!value || !list.some((t) => t.id === value.id))) onChange(choiceFrom(list[0]))
   }, [list, value?.id])
 
-  const cats = useMemo(() => ['Todos', ...new Set(list.map((t) => t.category))], [list])
-  const shown = cat === 'Todos' ? list : list.filter((t) => t.category === cat)
+  const cats = useMemo(() => ['Todos', ...new Set(list.map((t) => t.niche))], [list])
+  const shown = cat === 'Todos' ? list : list.filter((t) => t.niche === cat)
   if (!value) return null
 
   const setCap = (k: string, v: any) => onChange({ ...value, caption: { ...value.caption, [k]: v } })
@@ -119,14 +119,17 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Zoom">
                 <Chips value={value.motion.zoom.mode} onChange={(v) => setMo('zoom', { mode: v as any })}
-                  options={[['none', 'Sem'], ['punch', 'Punch-in'], ['pulse', 'Pulso'], ['push', 'Push lento']]} />
+                  options={[['none', 'Sem'], ['punch', 'Punch-in'], ['pulse', 'Pulso'], ['push', 'Push lento'], ['drift', 'Respira']]} />
               </Field>
               <Range label="Intensidade do zoom" value={value.motion.zoom.intensity} min={0} max={2} step={0.05} onChange={(v) => setMo('zoom', { intensity: v })} />
               <Range label="Ritmo (1 movimento a cada)" value={value.motion.zoom.interval} min={1.5} max={8} step={0.1} unit="s" onChange={(v) => setMo('zoom', { interval: v })} />
               <div className="grid gap-1">
-                <Toggle label="Flash nas transições" checked={value.motion.transition.type === 'flash'} onChange={(v) => setMo('transition', { type: v ? 'flash' : 'none' })} />
-                {value.motion.transition.type === 'flash' && (
-                  <Range label="Força do flash" value={value.motion.transition.intensity} min={0.1} max={1} step={0.05} onChange={(v) => setMo('transition', { intensity: v })} />
+                <Field label="Brilho nas batidas">
+                  <Chips value={value.motion.transition.type} onChange={(v) => setMo('transition', { type: v as any })}
+                    options={[['none', 'Sem'], ['flash', 'Flash suave'], ['glow', 'Brilho leve']]} />
+                </Field>
+                {value.motion.transition.type !== 'none' && (
+                  <Range label="Força do brilho" value={value.motion.transition.intensity} min={0.1} max={1} step={0.05} onChange={(v) => setMo('transition', { intensity: v })} />
                 )}
               </div>
               <div className="grid gap-2 sm:col-span-2 sm:grid-cols-3 sm:items-end">
@@ -208,6 +211,8 @@ function Chips({ value, onChange, options }: { value: string; onChange: (v: stri
 
 function TemplateCard({ t, selected, onClick }: { t: Template; selected: boolean; onClick: () => void }) {
   const c = t.caption
+  // frase do proprio template (cada nicho mostra a sua), so as 2 primeiras palavras
+  const [w1, w2] = (t.sample || 'isso muda').replace(/[!?.,]/g, '').split(/\s+/)
   return (
     <button onClick={onClick} className={`group relative overflow-hidden rounded-2xl border p-3 text-left transition
       ${selected ? 'border-transparent' : 'border-slate-600/40 hover:border-slate-400/70'}`}
@@ -226,8 +231,9 @@ function TemplateCard({ t, selected, onClick }: { t: Template; selected: boolean
           padding: c.box ? '2px 8px' : undefined, borderRadius: 6,
           textShadow: c.glow ? `0 0 8px ${c.outline_color}, 0 0 16px ${c.outline_color}` : undefined,
         }}>
-          isso <span style={{ color: c.highlight }}>muda</span>
+          {w1} <span style={{ color: c.highlight }}>{w2}</span>
         </span>
+        <span className="absolute bottom-1.5 left-2 rounded bg-black/55 px-1.5 text-[9px] font-semibold uppercase tracking-wider text-slate-200">{t.niche}</span>
         {t.motion.progress_bar.enabled && (
           <span className={`absolute left-0 h-1 w-3/5 ${t.motion.progress_bar.position === 'top' ? 'top-0' : 'bottom-0'}`}
             style={{ background: t.motion.progress_bar.color }} />
@@ -247,7 +253,7 @@ function SaveBar({ value, current, onSaved }: { value: TemplateChoice; current: 
   const [name, setName] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const json = () => JSON.stringify({
-    id: slug(name || `${value.id}-meu`), name: name || `${current?.name ?? value.id} (meu)`, category: 'Meus templates',
+    id: slug(name || `${value.id}-meu`), name: name || `${current?.name ?? value.id} (meu)`, niche: 'Meus templates', category: 'Meus templates',
     description: current?.description ?? '', tags: current?.tags ?? [], accent: value.caption.highlight,
     reframe: value.reframe, caption: Object.fromEntries(Object.entries(value.caption).filter(([k]) => k !== 'preset')),
     motion: value.motion,

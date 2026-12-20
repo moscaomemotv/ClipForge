@@ -1,6 +1,7 @@
 {
   "id": "grafico-metas",
   "name": "Gráfico de Metas",
+  "niche": "Negócios",
   "category": "Motion",
   "description": "Blocos empilhados com curvas sendo desenhadas até a linha pontilhada de META. Ótimo para comparar cenários (com vs. sem método).",
   "tags": ["gráfico", "meta", "comparação"],

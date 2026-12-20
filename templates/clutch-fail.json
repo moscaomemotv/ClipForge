@@ -1,0 +1,64 @@
+{
+  "id": "clutch-fail",
+  "name": "Clutch / Fail",
+  "niche": "Jogos",
+  "category": "Humor",
+  "description": "Letra de gibi (Bangers) com punch-in suave nos gritos e gancho vermelho tipo 'NÃO ACREDITO'.",
+  "tags": [
+    "gibi",
+    "punch-in",
+    "reação"
+  ],
+  "accent": "#FF3B30",
+  "reframe": "auto",
+  "caption": {
+    "font": "Bangers",
+    "size": 112,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FFD60A",
+    "outline_color": "#000000",
+    "outline": 8,
+    "shadow": 6,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "word",
+    "words_per_block": 1,
+    "max_chars": 14,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "punch",
+      "intensity": 0.9,
+      "interval": 3.0
+    },
+    "transition": {
+      "type": "flash",
+      "intensity": 0.3
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#FF3B30",
+      "color": "#FFFFFF",
+      "font": "Bangers",
+      "size": 70,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

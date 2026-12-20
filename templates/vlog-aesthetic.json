@@ -1,0 +1,65 @@
+{
+  "id": "vlog-aesthetic",
+  "name": "Vlog Aesthetic",
+  "niche": "Vlog",
+  "category": "Clean",
+  "description": "Serifada itálica no meio da tela, fade lento e zoom que respira. Estética 'day in my life'.",
+  "tags": [
+    "serifada",
+    "aesthetic",
+    "fade"
+  ],
+  "accent": "#F5E6D3",
+  "reframe": "auto",
+  "sample": "um dia tranquilo na minha rotina de domingo",
+  "caption": {
+    "font": "Instrument Serif",
+    "size": 92,
+    "bold": false,
+    "uppercase": false,
+    "primary": "#FFFFFF",
+    "highlight": "#F5E6D3",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 3,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "fade",
+    "words_per_block": 4,
+    "max_chars": 22,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "drift",
+      "intensity": 0.7,
+      "interval": 5.0
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 2.5,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#FFFFFF",
+      "font": "Instrument Serif",
+      "size": 70,
+      "position_v": 10,
+      "uppercase": false
+    }
+  }
+}

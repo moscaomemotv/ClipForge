@@ -11,7 +11,8 @@ mesmo com o motor desligado (só o render precisa dele).
 {
   "id": "hormozi-impacto",          // nome do arquivo, minúsculo-com-hífen
   "name": "Hormozi / Impacto",      // nome no card
-  "category": "Impacto",            // filtro da galeria
+  "niche": "Negócios",              // filtro da galeria: Jogos, Vlog, Comida, Aventura, Podcast, Fitness, Humor...
+  "category": "Impacto",            // estilo (informativo)
   "description": "Uma frase sobre o estilo.",
   "tags": ["pop", "punch-in"],      // até 3 aparecem no card
   "accent": "#FFE600",              // cor da borda/brilho do card
@@ -20,7 +21,9 @@ mesmo com o motor desligado (só o render precisa dele).
   "reference": { "source": "print/vídeo de origem", "notes": "o que foi copiado" },  // opcional
 
   "caption": {                      // mesmas chaves do estilo de legenda (backend/app/core/subtitles.py)
-    "font": "Montserrat Black",     // Montserrat | Montserrat ExtraBold | Montserrat Black | Anton | Bebas Neue | Poppins
+    "font": "Montserrat Black",     // Montserrat | Montserrat ExtraBold | Montserrat Black | Anton | Bebas Neue | Poppins | Instrument Serif
+                                    // Luckiest Guy | Bangers | Russo One | Permanent Marker | Pacifico | Archivo Black
+                                    // (fontes só com peso normal: use "bold": false)
     "size": 96,                     // px num vídeo 1080 de largura
     "bold": true, "uppercase": true,
     "primary": "#FFFFFF",           // cor do texto
@@ -36,9 +39,11 @@ mesmo com o motor desligado (só o render precisa dele).
 
   "motion": {
     "zoom": { "mode": "punch", "intensity": 1.0, "interval": 3.0 },
-    //  punch = punch-in de +12% nas palavras com ! ? e a cada "interval" s
-    //  pulse = batida curta de +6%;  push = aproximação lenta durante o corte todo;  none
-    "transition": { "type": "flash", "intensity": 0.5 },     // flash branco no início de cada punch
+    //  punch = punch-in de +10% nas palavras com ! ? e a cada "interval" s
+    //  pulse = batida curta de +5%;  push = aproximação lenta durante o corte todo;
+    //  drift = zoom que "respira" (entra e sai devagar, período = 2x interval);  none
+    //  todas as rampas têm easing (sem tranco) e zooms muito próximos são unidos
+    "transition": { "type": "flash", "intensity": 0.5 },     // flash = brilho rápido que apaga suave; glow = mais leve e longo; none
     "progress_bar": { "enabled": true, "color": "#FFE600", "height": 14, "position": "bottom" },
     "hook": {                                                 // título/gancho nos primeiros segundos
       "enabled": true, "text": "auto",                        // "auto" = título que o ClipForge gera para o corte

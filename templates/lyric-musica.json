@@ -1,0 +1,65 @@
+{
+  "id": "lyric-musica",
+  "name": "Lyric / Música",
+  "niche": "Música",
+  "category": "Neon",
+  "description": "Letra da música em karaokê no centro com brilho roxo e zoom que respira no ritmo.",
+  "tags": [
+    "lyric",
+    "karaokê",
+    "brilho"
+  ],
+  "accent": "#A855F7",
+  "reframe": "auto",
+  "sample": "e a gente dança até o sol nascer",
+  "caption": {
+    "font": "Bebas Neue",
+    "size": 118,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#C084FC",
+    "outline_color": "#7E22CE",
+    "outline": 3,
+    "shadow": 0,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "karaoke",
+    "words_per_block": 4,
+    "max_chars": 18,
+    "glow": 6
+  },
+  "motion": {
+    "zoom": {
+      "mode": "drift",
+      "intensity": 1.0,
+      "interval": 3.0
+    },
+    "transition": {
+      "type": "glow",
+      "intensity": 0.3
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "glow",
+      "bg": "#A855F7",
+      "color": "#FFFFFF",
+      "font": "Bebas Neue",
+      "size": 84,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

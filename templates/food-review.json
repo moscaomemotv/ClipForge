@@ -1,0 +1,65 @@
+{
+  "id": "food-review",
+  "name": "Food Review",
+  "niche": "Comida",
+  "category": "Impacto",
+  "description": "Caixa alta pesada com palavra amarela, punch-in quando prova e gancho em tarja vermelha. Estilo review de lanche.",
+  "tags": [
+    "review",
+    "amarelo",
+    "punch-in"
+  ],
+  "accent": "#FFD60A",
+  "reframe": "auto",
+  "sample": "Isso aqui é o melhor hambúrguer da cidade?",
+  "caption": {
+    "font": "Archivo Black",
+    "size": 84,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FFD60A",
+    "outline_color": "#000000",
+    "outline": 7,
+    "shadow": 4,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 24,
+    "margin_h": 7,
+    "animation": "pop",
+    "words_per_block": 3,
+    "max_chars": 18,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "punch",
+      "intensity": 0.8,
+      "interval": 3.5
+    },
+    "transition": {
+      "type": "flash",
+      "intensity": 0.25
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#E63946",
+      "color": "#FFFFFF",
+      "font": "Archivo Black",
+      "size": 58,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

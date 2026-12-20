@@ -1,0 +1,65 @@
+{
+  "id": "receita-rapida",
+  "name": "Receita Rápida",
+  "niche": "Comida",
+  "category": "Clean",
+  "description": "Título em letra cursiva, legenda forte com destaque laranja e barra no topo mostrando o progresso da receita.",
+  "tags": [
+    "receita",
+    "cursiva",
+    "barra"
+  ],
+  "accent": "#FF8A00",
+  "reframe": "auto",
+  "sample": "Só três ingredientes! Fica pronto em dez minutos",
+  "caption": {
+    "font": "Montserrat ExtraBold",
+    "size": 74,
+    "bold": true,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FF8A00",
+    "outline_color": "#000000",
+    "outline": 6,
+    "shadow": 3,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 20,
+    "margin_h": 7,
+    "animation": "highlight",
+    "words_per_block": 3,
+    "max_chars": 20,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "push",
+      "intensity": 0.6,
+      "interval": 5.0
+    },
+    "transition": {
+      "type": "glow",
+      "intensity": 0.35
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#FF8A00",
+      "height": 10,
+      "position": "top"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#FFFFFF",
+      "font": "Pacifico",
+      "size": 74,
+      "position_v": 9,
+      "uppercase": false
+    }
+  }
+}

@@ -1,6 +1,7 @@
 {
   "id": "roteiro-wireframe",
   "name": "Roteiro / Wireframe",
+  "niche": "Educação",
   "category": "Motion",
   "description": "Card escuro minimalista com linhas de texto simuladas (skeleton UI) que acendem conforme a fala avança. Apresentador embaixo.",
   "tags": ["skeleton", "card", "clean"],

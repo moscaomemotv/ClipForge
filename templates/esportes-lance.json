@@ -1,0 +1,65 @@
+{
+  "id": "esportes-lance",
+  "name": "Lance do Jogo",
+  "niche": "Esportes",
+  "category": "Impacto",
+  "description": "Letra esportiva larga, verde gramado no destaque, punch-in nos lances e gancho de placar.",
+  "tags": [
+    "futebol",
+    "placar",
+    "punch-in"
+  ],
+  "accent": "#00E676",
+  "reframe": "auto",
+  "sample": "Que golaço! Olha o domínio dele",
+  "caption": {
+    "font": "Russo One",
+    "size": 82,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#00E676",
+    "outline_color": "#000000",
+    "outline": 7,
+    "shadow": 3,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 24,
+    "margin_h": 7,
+    "animation": "highlight",
+    "words_per_block": 3,
+    "max_chars": 18,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "punch",
+      "intensity": 0.9,
+      "interval": 3.0
+    },
+    "transition": {
+      "type": "flash",
+      "intensity": 0.3
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#00E676",
+      "height": 10,
+      "position": "top"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#0B1F14",
+      "color": "#00E676",
+      "font": "Russo One",
+      "size": 58,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

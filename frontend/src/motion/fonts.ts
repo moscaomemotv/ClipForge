@@ -6,6 +6,8 @@ const FONTS: [string, string, string?][] = [
   ['Montserrat Black', 'Montserrat-Black.ttf'], ['Montserrat ExtraBold', 'Montserrat-ExtraBold.ttf'],
   ['Anton', 'Anton-Regular.ttf'], ['Bebas Neue', 'BebasNeue-Regular.ttf'], ['Poppins', 'Poppins-Bold.ttf', '700'],
   ['Instrument Serif', 'InstrumentSerif-Italic.ttf'],
+  ['Luckiest Guy', 'LuckiestGuy-Regular.ttf'], ['Bangers', 'Bangers-Regular.ttf'], ['Russo One', 'RussoOne-Regular.ttf'],
+  ['Permanent Marker', 'PermanentMarker-Regular.ttf'], ['Pacifico', 'Pacifico-Regular.ttf'], ['Archivo Black', 'ArchivoBlack-Regular.ttf'],
 ]
 
 export function loadFonts() {

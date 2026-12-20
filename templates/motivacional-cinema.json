@@ -1,0 +1,65 @@
+{
+  "id": "motivacional-cinema",
+  "name": "Motivacional Cinema",
+  "niche": "Motivacional",
+  "category": "Cinemático",
+  "description": "Frases curtas no meio, fade lento, zoom cinematográfico e título serifado. Discursos e reflexões.",
+  "tags": [
+    "cinemático",
+    "serifada",
+    "fade"
+  ],
+  "accent": "#E5C07B",
+  "reframe": "auto",
+  "sample": "Disciplina é fazer mesmo quando ninguém está vendo",
+  "caption": {
+    "font": "Montserrat ExtraBold",
+    "size": 70,
+    "bold": true,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#E5C07B",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 5,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "fade",
+    "words_per_block": 4,
+    "max_chars": 22,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "push",
+      "intensity": 0.8,
+      "interval": 6.0
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#E5C07B",
+      "font": "Instrument Serif",
+      "size": 82,
+      "position_v": 10,
+      "uppercase": false
+    }
+  }
+}

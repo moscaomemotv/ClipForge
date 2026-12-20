@@ -1,6 +1,7 @@
 {
   "id": "split-duplo-lista",
   "name": "Split Duplo + Lista",
+  "niche": "Negócios",
   "category": "Motion",
   "description": "Em cima, dois prints lado a lado com números grandes (views/resultados). Embaixo, o apresentador com a lista 1, 2, 3 entrando na hora em que é falada.",
   "tags": ["comparação", "números", "lista"],
