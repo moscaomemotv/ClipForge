@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
-  Share2, Wand, Wrench, SquarePlay, Camera as Instagram, Music2, ThumbsUp, Flame, Crown } from 'lucide-react'
+  Share2, Wand, Wrench, SquarePlay, AudioLines, Mic, UserRound, Camera as Instagram, Music2, ThumbsUp, Flame, Crown } from 'lucide-react'
 import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
 import { setCloudUser } from './lib/cloud'
 import { LoginPage } from './pages/LoginPage'
@@ -10,6 +10,7 @@ import { SocialPage } from './pages/SocialPage'
 import { ThumbnailsPage } from './pages/ThumbnailsPage'
 import { AccountsPanel, OAuthNotice, usePlatforms } from './components/Social'
 import { CloudPage } from './pages/CloudPage'
+import { TutorialButton, TutorialModal, tutorialVisto } from './components/Tutorial'
 import { QueuePage } from './pages/QueuePage'
 import { askNotify } from './lib/notify'
 import { Dashboard } from './pages/Dashboard'
@@ -17,14 +18,16 @@ import { CaptionsPage } from './pages/CaptionsPage'
 import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
 import { BrandsPage } from './pages/BrandsPage'
+import { ClonePage, TtsPage, VoicesPage } from './pages/VoicePages'
 
 export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
-  | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
-type Area = 'youtube' | 'social' | 'tools'
+  | 'voice' | 'clone' | 'tts' | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
+type Area = 'youtube' | 'social' | 'voice' | 'tools'
 
 const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
   { id: 'youtube', label: 'YouTube', icon: SquarePlay, color: 'text-red-400' },
   { id: 'social', label: 'Redes Sociais', icon: Share2, color: 'text-fuchsia-300' },
+  { id: 'voice', label: 'Voz', icon: Mic, color: 'text-amber-300' },
   { id: 'tools', label: 'Ferramentas', icon: Wrench, color: 'text-cyan-300' },
 ]
 
@@ -38,6 +41,9 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'tiktok', label: 'TikTok', icon: Music2, area: 'social' },
   { id: 'facebook', label: 'Facebook', icon: ThumbsUp, area: 'social' },
   { id: 'kwai', label: 'Kwai', icon: Flame, area: 'social' },
+  { id: 'voice', label: 'Vozes da IA', icon: Mic, area: 'voice' },
+  { id: 'clone', label: 'Clonar voz', icon: UserRound, area: 'voice' },
+  { id: 'tts', label: 'Texto em voz', icon: AudioLines, area: 'voice' },
   { id: 'home', label: 'Painel', icon: LayoutDashboard, area: 'tools' },
   { id: 'clips', label: 'Cortes', icon: Scissors, area: 'tools' },
   { id: 'captions', label: 'Legendas', icon: Captions, area: 'tools' },
@@ -47,7 +53,7 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'cloud', label: 'Nuvem', icon: Cloud, area: 'tools' },
   { id: 'admin', label: 'Admin', icon: Crown, area: 'tools' },
 ]
-const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', tools: 'home' }
+const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', voice: 'voice', tools: 'home' }
 
 export default function App() {
   const [auth, setAuth] = useState<AuthConfig | null>(null)
@@ -79,6 +85,8 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
   const [offline, setOffline] = useState(false)
 
   const [busy, setBusy] = useState<{ n: number; pct: number }>({ n: 0, pct: 0 })
+  // tutorial: abre sozinho na 1a entrada (depois do login) e fica no botao Tutorial do menu
+  const [tutorial, setTutorial] = useState<'primeira' | 'ajuda' | null>(() => (tutorialVisto(auth.user?.id) ? null : 'primeira'))
 
   useEffect(() => { location.hash = page }, [page])
   // permissao de notificacao no primeiro clique (o navegador exige um gesto do usuario)
@@ -142,6 +150,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
           </button>
         ))}
         <div className="mt-auto grid gap-2">
+          <TutorialButton onClick={() => setTutorial('ajuda')} />
           {auth.user && (
             <div className="flex items-center gap-2 rounded-xl bg-slate-950/50 p-2">
               {auth.user.avatar ? <img src={auth.user.avatar} referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
@@ -153,7 +162,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
               <button title="Sair" className="text-slate-500 hover:text-rose-300" onClick={onLogout}><LogOut className="h-4 w-4" /></button>
             </div>
           )}
-          <div className="hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.5 · motor local</div>
+          <div className="hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.6 · motor local</div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-3 pb-24 md:p-4 md:pb-4 md:pl-0">
@@ -163,7 +172,9 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
             <h1 className="font-hud text-3xl tracking-wider md:text-4xl">{NAV.find((n) => n.id === page)?.label}</h1>
           </div>
           <div className="scan hidden h-px w-1/3 md:block" />
+          <div className="md:hidden"><TutorialButton compact onClick={() => setTutorial('ajuda')} /></div>
         </header>
+        {tutorial && <TutorialModal userId={auth.user?.id} primeiraVez={tutorial === 'primeira'} onClose={() => setTutorial(null)} />}
         {offline && page !== 'cloud' && <EngineOffline />}
         <OAuthNotice />
         {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
@@ -174,6 +185,9 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {(['instagram', 'tiktok', 'facebook', 'kwai'] as const).map((net) => page === net && (
           <SocialPage key={net} platforms={platforms} reload={reloadAccounts} fixed={[net]} />
         ))}
+        {page === 'voice' && <VoicesPage />}
+        {page === 'clone' && <ClonePage />}
+        {page === 'tts' && <TtsPage />}
         {page === 'home' && <Dashboard go={setPage} />}
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}

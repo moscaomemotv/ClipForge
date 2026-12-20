@@ -1,0 +1,65 @@
+{
+  "duracao": 89,
+  "capitulos": [
+    {
+      "id": "intro",
+      "titulo": "Boas-vindas",
+      "inicio": 0
+    },
+    {
+      "id": "areas",
+      "titulo": "As 3 áreas",
+      "inicio": 6.5
+    },
+    {
+      "id": "painel",
+      "titulo": "Ligar o motor",
+      "inicio": 13.2
+    },
+    {
+      "id": "cortes",
+      "titulo": "Cortes",
+      "inicio": 22
+    },
+    {
+      "id": "templates",
+      "titulo": "Templates",
+      "inicio": 29.6
+    },
+    {
+      "id": "legendas",
+      "titulo": "Legendas",
+      "inicio": 35.2
+    },
+    {
+      "id": "autoedit",
+      "titulo": "Auto-Editor",
+      "inicio": 43.2
+    },
+    {
+      "id": "youtube",
+      "titulo": "YouTube: Estúdio",
+      "inicio": 51.4
+    },
+    {
+      "id": "shorts",
+      "titulo": "Shorts, Thumbnails e Canal",
+      "inicio": 57.9
+    },
+    {
+      "id": "redes",
+      "titulo": "Redes Sociais",
+      "inicio": 65.8
+    },
+    {
+      "id": "extras",
+      "titulo": "Marcas, Fila e Nuvem",
+      "inicio": 75.5
+    },
+    {
+      "id": "final",
+      "titulo": "Resumo",
+      "inicio": 82.4
+    }
+  ]
+}

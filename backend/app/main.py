@@ -22,7 +22,9 @@ from .modules.clips import pipeline as _clips  # noqa: F401  (registra os jobs)
 from .modules.social import pipeline as social
 from .modules.youtube import pipeline as yt
 from .modules.youtube import styles as yt_styles
-from .modules.youtube import voice as yt_voice
+from .modules.youtube import voice as yt_voice  # noqa: F401
+from .modules.voice import api as voice_api
+from .modules.voice import studio as _voice_studio  # noqa: F401  (registra os jobs de voz)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -37,7 +39,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="ClipForge", version="0.5.0", lifespan=lifespan,
+app = FastAPI(title="ClipForge", version="0.6.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)  # sem /docs publico
 # modo celular: aparelhos da rede precisam do codigo (o proprio PC nao)
 app.middleware("http")(lan.guard)
@@ -433,9 +435,13 @@ def broll_options() -> dict[str, Any]:
 
 
 @app.get("/api/youtube/options")
-def youtube_options() -> dict[str, Any]:
+def youtube_options(request: Request) -> dict[str, Any]:
+    from .modules.voice import profiles as voice_profiles
+
+    owner = auth.owner(request)
     return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(), **broll_info(),
-            "tts_voices": yt_voice.VOICES}
+            "tts_voices": voice_api.voice_options(owner),
+            "tts_default": voice_profiles.get_settings(owner)["default_voice"]}
 
 
 class YoutubeEditReq(BaseModel):
@@ -454,8 +460,9 @@ class YoutubeEditReq(BaseModel):
 
 
 @app.post("/api/youtube/edit")
-def youtube_edit(req: YoutubeEditReq) -> dict[str, Any]:
+def youtube_edit(req: YoutubeEditReq, request: Request) -> dict[str, Any]:
     _404(media.get_meta, req.media_id)
+    req.narration["owner"] = auth.owner(request)  # para usar a voz padrao / voz clonada desse usuario
     if req.style != "auto" and req.style not in yt_styles.STYLES:
         raise HTTPException(400, "Estilo desconhecido")
     return worker.submit("youtube_edit", req.model_dump())
@@ -490,8 +497,8 @@ class NarrationReq(BaseModel):
 
 
 @app.post("/api/youtube/narration")
-def youtube_narration(req: NarrationReq) -> dict[str, Any]:
-    return worker.submit("narration", req.model_dump())
+def youtube_narration(req: NarrationReq, request: Request) -> dict[str, Any]:
+    return worker.submit("narration", {**req.model_dump(), "owner": auth.owner(request)})
 
 
 # ------------------------------------------------------------------ area Redes Sociais
@@ -582,6 +589,7 @@ def admin_revoke(user_id: str, request: Request) -> dict[str, bool]:
 app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(cloud.router)
+app.include_router(voice_api.router)
 
 
 # ------------------------------------------------------------------ arquivos + frontend
@@ -589,6 +597,9 @@ app.include_router(cloud.router)
 @app.get("/files/{path:path}")
 def files(path: str) -> FileResponse:
     target = (config.DATA_DIR / path).resolve()
+    # amostras de voz clonada nunca saem por /files (so pela rota do dono em /api/voice)
+    if (config.DATA_DIR / "voices") in target.parents:
+        raise HTTPException(404, "Arquivo nao encontrado")
     if config.DATA_DIR not in target.parents or not target.is_file():
         raise HTTPException(404, "Arquivo nao encontrado")
     return FileResponse(target)

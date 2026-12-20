@@ -52,6 +52,7 @@ Efeitos sonoros: 15 sons próprios são gerados na 1ª execução em `assets/sfx
    - **Facebook** (vale para quem usa Instagram) e **X / Twitter (OAuth 2.0)**: providers nativos; cole App ID/Secret (Meta) e Client ID/Secret (X) e cadastre o retorno `https://bttoirfzknegonvzxxtg.supabase.co/auth/v1/callback` nos apps.
    - **TikTok**: Sign In / Providers > New Provider > Manual configuration, identificador `custom:tiktok`, authorize `https://www.tiktok.com/v2/auth/authorize/`, token `https://open.tiktokapis.com/v2/oauth/token/`, userinfo `https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url`, escopo `user.info.basic`. O TikTok usa nomes de parâmetro próprios (`client_key`), então pode exigir ajuste; se não funcionar, o login por TikTok fica apagado e o vínculo para publicar continua funcionando.
    - **E-mail com código**: em Email Templates > Magic Link, inclua `{{ .Token }}` no texto para o código de 6 dígitos aparecer no e-mail.
+   **Atalho (v0.6):** em YouTube > Canal ou na página de cada rede, clique em **Conectar conta**. Na primeira vez abre um assistente com os links do painel de cada plataforma, o endereço de retorno com botão copiar e os campos para colar as chaves. Elas ficam cifradas no banco local (`data/`), só a conta admin pode cadastrar, e o `.env` tem prioridade. Depois disso o botão abre a janela de autorização e a conta aparece vinculada ao voltar.
 3. **YouTube**: no Google Cloud Console, ative a YouTube Data API v3, crie um ID OAuth "Aplicativo da Web" com o redirect `http://127.0.0.1:8000/accounts/callback/google` e cole no `.env`. Enquanto o app do Google não passar pela verificação, os vídeos enviados pela API ficam **privados** e a cota é de ~6 uploads por dia.
 4. **Instagram**: conta Profissional (Criador ou Empresa) ligada a uma Página do Facebook + app na Meta for Developers com Facebook Login for Business e as permissões `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`. Redirect: `http://127.0.0.1:8000/accounts/callback/meta`. Para outras pessoas usarem, a Meta exige revisão do app.
 5. **TikTok**: app no TikTok for Developers com Login Kit + Content Posting API, redirect `http://127.0.0.1:8000/accounts/callback/tiktok`. Sem a auditoria do TikTok, os posts saem como "Somente eu" (ou vão para a caixa de entrada do app como rascunho).
@@ -70,6 +71,28 @@ Para vídeo de marketing (e qualquer vídeo com fala): ligue **Imagens e efeitos
 O resultado mostra a linha do tempo do que foi escolhido (tempo, frase, tema, origem da imagem e som). Tudo roda no PC; a internet só é usada se você ligar a busca.
 
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+
+### Área Voz: trocar a voz da IA, clonar a sua voz e texto em voz (v0.6)
+
+Nova área **Voz** no menu, com 3 páginas:
+
+| Página | O que faz |
+| --- | --- |
+| **Vozes da IA** | Escolhe a voz **padrão** de toda narração gerada por IA (Estúdio do YouTube e Texto em voz), com prévia de áudio, velocidade, tom e emoção. |
+| **Clonar voz** | Grava 10 a 20 s pelo microfone (ou envia um áudio/vídeo) e cria uma voz clonada que pode virar a padrão dos próximos vídeos. Exige declarar que a voz é sua ou que você tem autorização de quem gravou. |
+| **Texto em voz** | Texto livre ou **roteiro** (`[pausa 2]`, `Nome: fala` com uma voz por personagem, `[voz: ...]`). Baixa MP3/WAV ou aplica num vídeo (narrar por cima com o som original abaixando, ou substituir o áudio). |
+
+Motores (todos gratuitos):
+
+- **Piper** (local, offline, CPU): vozes Faber, Cadu, Jeff e Edresson em PT-BR. Cada voz baixa ~60 MB no 1º uso para `models/piper`; depois gera em ~1 s.
+- **Edge** (online, sem chave): Francisca, Thalita, Antônio e Macério. Precisa de internet só na hora de gerar (o texto vai para o serviço da Microsoft).
+- **Chatterbox Multilingual** (Resemble AI, licença MIT) para a **clonagem**, 100% local na CPU (funciona com GPU AMD). É opcional e fica num ambiente Python separado (`engines/clone`) para não pesar o app: o botão "Instalar motor de clonagem" baixa ~1,5 GB (PyTorch CPU) e o 1º uso baixa o modelo (~3 GB) para `models/hf`. Depois funciona offline. Num PC de 4 núcleos, 8 s de fala levaram ~35 s (mais ~20 s para carregar o modelo na 1ª vez de cada sessão).
+
+Segurança e privacidade da voz clonada:
+
+- A amostra fica só no PC (`data/voices/<usuário>`), nunca sai por `/files` nem vai para a nuvem, e cada usuário só vê as próprias vozes.
+- A confirmação (tipo, nome do dono da voz, texto declarado, data/hora, IP, impressão digital SHA-256 da amostra) fica no `meta.json` da voz e num livro de registro que só cresce (`data/voices/consentimentos.jsonl`). Apagar a voz apaga a amostra, mas não o registro.
+- Todo áudio gerado (e o vídeo, quando aplicado) leva nos metadados `comment=Voz sintética gerada por IA (ClipForge)`, `synthetic_voice=true` e `ai_generated=true`; a voz clonada também recebe a marca-d'água inaudível Perth do Chatterbox.
 
 ## Instalar (uma vez)
 

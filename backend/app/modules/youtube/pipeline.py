@@ -242,8 +242,9 @@ def job_youtube_edit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     if ncfg.get("enabled") and (ncfg.get("text") or "").strip():
         ctx.progress(0.81, "Gerando narração com voz de IA...")
         try:
-            nar = voice.synthesize(ncfg["text"], out_dir / "narracao.mp3", ncfg.get("voice") or voice.DEFAULT_VOICE,
-                                   int(ncfg.get("rate") or 0))
+            nar = voice.synthesize(ncfg["text"], out_dir / "narracao.mp3", ncfg.get("voice") or None,
+                                   int(ncfg.get("rate") or 0), int(ncfg.get("pitch") or 0),
+                                   owner=ncfg.get("owner") or "local")
         except voice.VoiceError as e:
             notes.append(str(e))
     final = edited
@@ -302,6 +303,6 @@ def job_thumbnail(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
 def job_narration(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     ctx.progress(0.1, "Gerando voz...")
     out_dir = media.output_dir("voz", ctx.job_id)
-    out = voice.synthesize(p.get("text", ""), out_dir / "narracao.mp3", p.get("voice") or voice.DEFAULT_VOICE,
-                           int(p.get("rate") or 0), int(p.get("pitch") or 0))
+    out = voice.synthesize(p.get("text", ""), out_dir / "narracao.mp3", p.get("voice") or None,
+                           int(p.get("rate") or 0), int(p.get("pitch") or 0), owner=p.get("owner") or "local")
     return {"audio": media.file_url(out)}

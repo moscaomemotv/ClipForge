@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { Card, ErrorNote } from '../components/ui'
 
 const KIND: Record<string, string> = { transcribe: 'Transcrição', clips: 'Cortes', clip_render: 'Re-render', autoedit: 'Auto-Editor',
-  captions_render: 'Legenda', youtube_edit: 'YouTube', social_pack: 'Redes', thumbnail: 'Thumbnails', publish: 'Publicações', narration: 'Voz IA' }
+  captions_render: 'Legenda', youtube_edit: 'YouTube', social_pack: 'Redes', thumbnail: 'Thumbnails', publish: 'Publicações', narration: 'Voz IA', voice_tts: 'Texto em voz', voice_preview: 'Prévia de voz', voice_clone_install: 'Motor de clonagem' }
 
 export function AdminPage() {
   const [data, setData] = useState<any>(null)

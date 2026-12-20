@@ -1,0 +1,17 @@
+# Motor de clonagem de voz do ClipForge (opcional, instalado pela pagina Voz na 1a vez).
+# Fica num ambiente Python separado do app porque traz o PyTorch (pesado) e versoes fixas
+# de bibliotecas que nao devem mexer no resto do ClipForge.
+# Modelo: Chatterbox Multilingual (Resemble AI, licenca MIT), 23 idiomas incluindo portugues.
+# No Windows o PyTorch do PyPI ja e a versao CPU (sem CUDA), que e o que roda com GPU AMD.
+[project]
+name = "clipforge-clone"
+version = "0.1.0"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "chatterbox-tts==0.1.7",
+    # a marca-d'agua inaudivel (resemble-perth) ainda usa pkg_resources, removido do setuptools 81+
+    "setuptools<81",
+]
+
+[tool.uv]
+package = false

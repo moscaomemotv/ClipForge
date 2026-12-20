@@ -17,6 +17,8 @@ dependencies = [
     "cryptography>=43",
     "pillow>=10",
     "edge-tts>=7",
+    "av>=12,<19",  # PyAV 19 tirou o metadata_errors que o faster-whisper usa (transcricao quebrava)
+    "piper-tts>=1.3",
 ]
 
 [dependency-groups]
