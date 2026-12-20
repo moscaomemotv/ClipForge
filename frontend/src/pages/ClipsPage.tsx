@@ -118,7 +118,8 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
   const [video, setVideo] = useState(clip.video)
   const [range, setRange] = useState({ start: clip.start, end: clip.end })
   const [review, setReview] = useState(false)
-  const job = useJob((j) => { setVideo(j.result.video + '?v=' + j.id); setRange({ start: j.result.start, end: j.result.end }) })
+  const [story, setStory] = useState<any>((clip as any).story ?? null)
+  const job = useJob((j) => { setVideo(j.result.video + '?v=' + j.id); setRange({ start: j.result.start, end: j.result.end }); setStory(j.result.story ?? null) })
   useEffect(() => { setVideo(clip.video) }, [clip.video])
   const hue = clip.score >= 70 ? 'from-emerald-400 to-cyan-400' : clip.score >= 50 ? 'from-yellow-300 to-orange-400' : 'from-slate-400 to-slate-500'
 
@@ -146,6 +147,8 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
       </div>
       <JobBar job={job.running || job.job?.status === 'error' ? job.job : null} />
       {(clip as any).warnings?.length > 0 && <p className="mt-2 text-xs text-amber-300">{(clip as any).warnings.join(' ')}</p>}
+      {(clip as any).burned_subs && <p className="mt-2 text-xs text-slate-500">Legenda que já vinha no vídeo foi apagada ({(clip as any).burned_subs.where}); ficou só a do ClipForge.</p>}
+      <StoryView story={story} />
       {review && <QualityReview video={video} mediaId={mediaId} start={range.start} end={range.end} onClose={() => setReview(false)} />}
     </div>
   )
@@ -170,5 +173,21 @@ function CopyPost({ clip }: { clip: Clip }) {
     <button className="btn btn-ghost" title="Copiar título e hashtags para o post" onClick={() => {
       navigator.clipboard.writeText(postText(clip)).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })
     }}>{ok ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}Post</button>
+  )
+}
+
+/** Roteiro montado pela fala: o que entrou no template em cada momento. */
+function StoryView({ story }: { story: any }) {
+  if (!story?.beats?.length) return null
+  return (
+    <details className="mt-3 rounded-xl bg-slate-900/50 p-2 text-xs">
+      <summary className="cursor-pointer text-slate-300">Roteiro pela fala ({story.beats.length} momentos{story.interpreter && story.interpreter !== 'regras' ? ` · ${story.interpreter}` : ''})</summary>
+      <div className="mt-2 grid gap-1">
+        {story.beats.map((b: any, i: number) => (
+          <div key={i} className="flex gap-2"><span className="w-10 shrink-0 font-mono text-cyan-200">{fmtTime(b.t)}</span>
+            <span className="text-slate-400">{b.what}:</span><span className="text-slate-100">{b.text}</span></div>
+        ))}
+      </div>
+    </details>
   )
 }

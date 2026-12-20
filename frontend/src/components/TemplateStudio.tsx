@@ -444,7 +444,7 @@ function ContentPanel({ template, content, onChange }: { template: Template; con
   const defaults = (template.layers.find((l) => l.type === 'splitCompare') as any)?.items ?? []
   return (
     <div className="grid gap-4">
-      <p className="text-xs text-slate-400">Textos e imagens das animações deste template. Campos vazios usam o automático (título do corte e frases da fala).</p>
+      <p className="text-xs text-slate-400">Textos e imagens das animações deste template. Campos vazios são preenchidos pelo roteiro da fala de cada corte: o ClipForge entende o que é dito (comparação, números, lista de passos) e gera os prints, os números e a lista no segundo em que são falados.</p>
       {types.has('neonTitle') && (
         <Field label="Título do topo" hint="Vazio = título de cada corte. As últimas palavras saem na fonte serifada.">
           <input className="field" value={content.title ?? ''} placeholder="ex.: Como o cérebro aprende rápido" onChange={(e) => onChange({ ...content, title: e.target.value })} />

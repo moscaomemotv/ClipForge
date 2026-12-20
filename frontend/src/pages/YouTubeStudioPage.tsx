@@ -6,6 +6,7 @@ import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
 import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../components/ui'
 import { CopyBtn, PublishPanel } from '../components/Social'
+import { BROLL_DEFAULT, BrollPanel, BrollTimeline, type BrollCfg } from '../components/Broll'
 
 export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
   const [opts, setOpts] = useState<YoutubeOptions | null>(null)
@@ -22,6 +23,8 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
   const [narr, setNarr] = useState({ enabled: false, text: '', voice: '', rate: 0 })
   const [thumbTexts, setThumbTexts] = useState(['', '', ''])
   const [accent, setAccent] = useState('#FFE600')
+  const [broll, setBroll] = useState<BrollCfg>(BROLL_DEFAULT)
+  const [brollTouched, setBrollTouched] = useState(false)
   const [model, setModel] = useState('small')
   const [error, setError] = useState<string | null>(null)
   const [thumbSel, setThumbSel] = useState(0)
@@ -36,6 +39,8 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
 
   const st = opts && style !== 'auto' ? opts.styles[style] : null
   const r = job.job?.status === 'done' ? job.job.result : null
+  // sem mexer no painel, quem decide e o estilo (Marketing liga sozinho; no automatico, se detectar marketing)
+  const brollShown: BrollCfg = brollTouched ? broll : { ...broll, enabled: style === 'auto' ? false : !!st?.broll }
 
   async function run() {
     if (!media) return
@@ -46,6 +51,7 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
         sfx: { enabled: sfxOn, ...(density != null ? { density } : {}), ...(st ? { volume: st.sfx.volume * sfxVol } : {}) },
         music: { enabled: musicOn, file: musicFile || null, ...(musicVol != null ? { volume: musicVol } : {}) },
         narration: narr,
+        broll: brollTouched ? broll : {},
         thumbnail: { enabled: true, texts: thumbTexts.filter(Boolean), accent },
       }))
     } catch (e: any) { setError(e.message) }
@@ -129,6 +135,10 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
         </Card>
       </div>
 
+      <BrollPanel cfg={brollShown} info={opts?.broll ?? null}
+        onChange={(c) => { setBroll(c); setBrollTouched(true) }}
+        styleHint={!brollTouched ? (style === 'auto' ? 'No automático liga sozinho quando a fala é de marketing/vendas.' : st?.broll ? 'Ligado pelo estilo escolhido.' : '') : ''} />
+
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary !px-6 !py-3" disabled={!media || job.running} onClick={run}><Rocket className="h-5 w-5" />Editar para o YouTube</button>
         <select className="field !w-auto" value={model} onChange={(e) => setModel(e.target.value)} title="Modelo do Whisper">
@@ -147,11 +157,13 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
               <Chip>{fmtTime(r.report.input_duration)} → {fmtTime(r.report.output_duration)}</Chip>
               <Chip>{r.report.cuts} cortes</Chip><Chip>{r.report.zooms ?? 0} zooms</Chip>
               <Chip>{r.report.sfx} efeitos sonoros</Chip>
+              {r.report.broll?.length > 0 && <Chip>{r.report.broll.length} imagens pela fala</Chip>}
               {r.report.music && <Chip>trilha: {r.report.music}</Chip>}
               {r.report.narration && <Chip>narração IA</Chip>}
               {r.report.style_detected && <Chip>estilo detectado ({r.report.style_detected.palavras_por_minuto} palavras/min)</Chip>}
             </div>
             {r.notes?.map((n: string) => <p key={n} className="mt-2 text-xs text-amber-200">{n}</p>)}
+            <BrollTimeline events={r.report.broll} />
             <p className="label mt-5">Thumbnails (clique para escolher a que vai pro YouTube)</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-3">
               {r.thumbnails.map((t: any, i: number) => (

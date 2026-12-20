@@ -1,7 +1,7 @@
 """Modulo 3: Edicao Automatica Completa (Auto-Editor).
 
 Etapas: normalizar -> transcrever -> cortar silencios -> cor -> zooms/efeitos ->
-titulos/legendas -> mix/master de audio -> render final em um unico passe de video.
+b-roll/efeitos pela fala -> titulos/legendas -> mix/master de audio -> render final em um unico passe de video.
 """
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ...core import audio_chain, ffmpeg, media, subtitles
+from ...core import audio_chain, burned_subs, ffmpeg, media, sfx, subtitles
 from ...core.transcribe import all_words, remap_words
 from ...worker import JobContext, register
 from ..captions import ensure_transcript
-from . import color, motion, silence
+from . import broll, color, motion, silence
 
 DEFAULTS: dict[str, Any] = {
     "silence": {"enabled": True, "threshold_db": "auto", "min_silence": 0.45, "padding": 0.12,
@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "fx": {"vignette": True, "sharpen": True},
     "audio": dict(audio_chain.DEFAULT_AUDIO),
     "captions": {"enabled": False, "style": {"preset": "viral"}},
+    "broll": dict(broll.DEFAULTS),   # imagens, motions e efeitos sonoros escolhidos pela fala
     "title": {"text": "", "duration": 3.0},
     "output": {"format": "original", "max_short_side": 1080, "fps": 30},
 }
@@ -55,7 +56,8 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     report: dict[str, Any] = {"input_duration": round(duration, 2)}
 
     # 1. transcricao (usada para cortes seguros, zooms de enfase e legendas)
-    need_words = o["silence"]["enabled"] or o["motion"]["punch_in"] or o["captions"]["enabled"]
+    need_words = (o["silence"]["enabled"] or o["motion"]["punch_in"] or o["captions"]["enabled"]
+                  or o["broll"]["enabled"])
     words: list[dict[str, Any]] = []
     if need_words and meta.get("has_audio"):
         tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.02, 0.35, "Transcrevendo (faster-whisper)..."))
@@ -123,6 +125,12 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     vf: list[str] = [f"setpts=PTS-STARTPTS,fps={fps:g}"]
     if len(segments) > 1 or segments[0] != (0.0, round(duration * fps) / fps):
         vf += [f"select='{silence.select_expr(segments, fps)}'", f"setpts=N/({fps:g}*TB)"]
+    # legenda queimada no video original: some antes de tudo (so fica a nossa)
+    if o["captions"]["enabled"] and o["captions"].get("remove_burned", True):
+        box = burned_subs.detect(src)
+        if box:
+            vf.insert(0, burned_subs.clean_filter(box))
+            report["burned_subs_removed"] = box
     vf += geo
     if o["color"]["enabled"]:
         ctx.progress(0.45, "Analisando cor...")
@@ -130,49 +138,93 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         vf.append(cfilter)
         report["color"] = cparams
 
-    # 6. motion + acabamento
+    # 6. b-roll pela fala: o que e dito decide imagem, motion e efeito sonoro (no tempo da palavra)
+    title = (o["title"].get("text") or "").strip()
+    b_events: list[dict[str, Any]] = []
+    b_cfg = dict(o["broll"])
+    if b_cfg.get("enabled") and words_out:
+        if title:
+            b_cfg["avoid_until"] = max(float(b_cfg.get("avoid_until") or 0), 0.4 + float(o["title"].get("duration") or 3))
+        b_events = broll.prepare(broll.plan(words_out, new_duration, b_cfg), b_cfg, out_dir, ow, oh,
+                                 ctx.sub(0.455, 0.495, "B-roll pela fala"))
+        report["broll"] = broll.public_events(b_events)
+        report["broll_sfx"] = broll.sfx_events(b_events, float(b_cfg.get("volume") or 0.55)) if b_cfg.get("sfx") else []
+
+    # 7. motion + acabamento
+    plan: list[dict[str, float]] = []
     if o["motion"]["enabled"]:
         plan = motion.zoom_plan(out_segments, words_out, new_duration, float(o["motion"]["intensity"]),
                                 bool(o["motion"]["jumpcut_zoom"]), bool(o["motion"]["punch_in"]))
-        zp = motion.zoompan_filter(plan, ow, oh, fps)
-        if zp:
-            vf.append(zp)
         report["zooms"] = len(plan)
         # momentos usados pela area YouTube para encaixar efeitos sonoros
         report["zoom_times"] = [round(z["s"], 3) for z in plan if z.get("ramp", 0) > 0]
         report["jumpcut_times"] = [round(z["s"], 3) for z in plan if not z.get("ramp")]
+    b_zooms, b_shakes = broll.motion_entries(b_events, new_duration, float(o["motion"].get("intensity") or 1)) \
+        if b_events else ([], [])
+    zp = motion.zoompan_filter(plan + b_zooms, ow, oh, fps, b_shakes)
+    if zp:
+        vf.append(zp)
+    if b_zooms:
+        report["zooms"] = report.get("zooms", 0) + len(b_zooms)
     vf += motion.finishing_filters(bool(o["fx"]["vignette"]), bool(o["fx"]["sharpen"]))
 
-    # 7. titulo + legendas (um unico .ass)
+    # 8. titulo + legendas (um unico .ass), por cima do b-roll
+    post: list[str] = []
     blocks: list[dict[str, Any]] = []
     style = subtitles.resolve_style(o["captions"].get("style"))
     if o["captions"]["enabled"] and words_out:
         blocks = subtitles.build_blocks(words_out, style["words_per_block"], style["max_chars"])
     extra = []
-    title = (o["title"].get("text") or "").strip()
     if title:
         extra.append(subtitles.title_event(title, 0.2, 0.2 + float(o["title"].get("duration") or 3)))
     if blocks or extra:
         ass = out_dir / "legendas.ass"
         ass.write_text(subtitles.to_ass(blocks, ow, oh, style, extra), encoding="utf-8")
-        vf.append(ffmpeg.ass_filter(ass, out_dir))
+        post.append(ffmpeg.ass_filter(ass, out_dir))
         if blocks:
             (out_dir / "legendas.srt").write_text(subtitles.to_srt(blocks, style["uppercase"]), encoding="utf-8")
 
-    # 8. render final
+    # 9. render final
     script = out_dir / "video.filter"
-    graph = "[0:v]" + ",\n".join(vf) + "[v]"
-    if audio_filter:
-        graph += f";\n[1:a]{audio_filter},aresample=48000[a]"
-    script.write_text(graph, encoding="utf-8")
     inputs = ["-i", str(src)]
     maps = ["-map", "[v]"]
     if meta.get("has_audio"):
         inputs += ["-i", cut_wav.name]
-        maps += ["-map", "[a]" if audio_filter else "1:a"]
+    n_in = len(inputs) // 2
+    if b_events:
+        b_args, b_parts, last = broll.overlay_graph(b_events, "[base]", n_in, ow, oh, fps)
+        inputs += b_args
+        n_in += sum(1 for a in b_args if a == "-i")
+        graph = "[0:v]" + ",\n".join(vf) + "[base];\n" + ";\n".join(b_parts) + ";\n" \
+            + f"{last}{','.join(post) or 'null'}[v]"
+    else:
+        graph = "[0:v]" + ",\n".join(vf + post) + "[v]"
+    # efeitos sonoros do b-roll (a area YouTube mistura os dela no passe de audio proprio)
+    b_sfx = [] if p.get("external_sfx") else [e for e in report.get("broll_sfx", []) if sfx.path(e["sound"])]
+    if meta.get("has_audio"):
+        if b_sfx:
+            graph += f";\n[1:a]{audio_filter or 'anull'},aresample=48000[voz]"
+            labels = ["[voz]"]
+            for i, ev in enumerate(b_sfx):
+                inputs += ["-i", str(sfx.path(ev["sound"]))]
+                d = int(ev["t"] * 1000)
+                graph += (f";\n[{n_in}:a]aresample=48000,aformat=channel_layouts=stereo,volume={ev['vol']:.3f},"
+                          f"adelay={d}|{d}[fx{i}]")
+                labels.append(f"[fx{i}]")
+                n_in += 1
+            graph += (f";\n{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
+                      "alimiter=limit=0.89:level=false[a]")
+            maps += ["-map", "[a]"]
+            report["sfx"] = len(b_sfx)
+        elif audio_filter:
+            graph += f";\n[1:a]{audio_filter},aresample=48000[a]"
+            maps += ["-map", "[a]"]
+        else:
+            maps += ["-map", "1:a"]
+    script.write_text(graph, encoding="utf-8")
     name = ffmpeg.safe_name(Path(meta["name"]).stem) + "_editado.mp4"
     cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), *maps,
-                            "-t", f"{new_duration:.3f}", *ffmpeg.encode_args("high"), name)
+                            "-sn", "-t", f"{new_duration:.3f}", *ffmpeg.encode_args("high"), name)
     ffmpeg.run_with_progress(cmd, new_duration, ctx.sub(0.5, 0.99, "Renderizando video final..."), cwd=out_dir)
     cut_wav.unlink(missing_ok=True)
     out = out_dir / name

@@ -7,7 +7,11 @@ export function NumberedList({ layer, ctx }: { layer: NumberedListLayer; ctx: Ct
   const count = layer.count ?? 3
   const items = ctx.content.list?.filter(Boolean).length ? ctx.content.list!.filter(Boolean)
     : Array.isArray(layer.items) && layer.items.length ? layer.items : autoItems(ctx.words, count)
-  const times = itemTimes(items, ctx.words, ctx.duration)
+  const given = ctx.content.listTimes
+  const auto = itemTimes(items, ctx.words, ctx.duration)
+  // tempos exatos do roteiro (quando o item e falado); sem eles, procura na fala
+  const times = items.map((_, i) => (typeof given?.[i] === 'number' ? (given[i] as number) : auto[i]))
+  if (!times.length || ctx.t < Math.min(...times)) return null   // painel so aparece com o 1o item
   const size = layer.size ?? 50
   const accent = layer.accent ?? '#22d3ee'
   return (
