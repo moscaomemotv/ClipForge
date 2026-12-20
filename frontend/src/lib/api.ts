@@ -21,11 +21,11 @@ export type Presets = {
 
 /** Endereco do motor local (backend no PC). Vazio = mesma origem da pagina. */
 export function engineBase(): string {
+  // Pagina em http = servida pelo proprio motor (127.0.0.1, IP da rede no modo celular) ou pelo Vite (proxy):
+  // o motor e a mesma origem. So o site publicado (https, Vercel) precisa apontar para o motor local.
+  if (location.protocol === 'http:') return ''
   const saved = localStorage.getItem('clipforge.engine')
-  // servido pelo proprio motor (127.0.0.1:8000) ou pelo Vite: mesma origem; publicado (Vercel): motor local
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
-  const fallback = local ? '' : 'http://127.0.0.1:8000'
-  return (saved || import.meta.env.VITE_ENGINE_URL || fallback).replace(/\/$/, '')
+  return (saved || import.meta.env.VITE_ENGINE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 }
 export function setEngineBase(url: string) {
   localStorage.setItem('clipforge.engine', url.trim())
