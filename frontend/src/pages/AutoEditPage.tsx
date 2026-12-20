@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import { AudioLines, Download, Palette, Rocket, Scissors, Sparkles, Type, Wand } from 'lucide-react'
-import { api, fmtTime, type Media, type Presets } from '../lib/api'
+import { api, fmtTime, type BrollInfo, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
 import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../components/ui'
+import { BrollPanel, BrollTimeline } from '../components/Broll'
 
 export function AutoEditPage({ presets }: { presets: Presets | null }) {
   const [media, setMedia] = useState<Media | null>(null)
   const [o, setO] = useState<Record<string, any> | null>(null)
   const [model, setModel] = useState('small')
   const [error, setError] = useState<string | null>(null)
+  const [brollInfo, setBrollInfo] = useState<BrollInfo | null>(null)
+  useEffect(() => { api.brollInfo().then(setBrollInfo).catch(() => {}) }, [])
   const job = useJob((j) => {
     if (media) saveRender({ module: 'autoedit', title: `Edição: ${media.name}`, source_name: media.name,
       duration: j.result.report.output_duration, score: null, local_url: j.result.video, details: j.result.report }).catch(() => {})
@@ -138,6 +141,8 @@ export function AutoEditPage({ presets }: { presets: Presets | null }) {
         </Card>
       </div>
 
+      {o.broll && <BrollPanel cfg={o.broll} info={brollInfo} onChange={(c) => setO({ ...o, broll: c })} />}
+
       {(job.job || error) && (
         <Card title="Resultado">
           <JobBar job={job.job} />
@@ -150,12 +155,14 @@ export function AutoEditPage({ presets }: { presets: Presets | null }) {
                 <Stat k="Cortes" v={r.report.cuts} />
                 <Stat k="Tempo removido" v={`${r.report.removed_seconds}s`} />
                 <Stat k="Zooms" v={r.report.zooms ?? 0} />
+                {r.report.broll?.length > 0 && <Stat k="Imagens pela fala" v={r.report.broll.length} />}
                 <Stat k="Loudness" v={r.report.audio_target_lufs ? `${r.report.loudness_in ?? '?'} → ${r.report.audio_target_lufs} LUFS` : 'original'} />
                 <div className="ml-auto flex gap-2">
                   <DownloadLink href={r.video}><Download className="h-4 w-4" />Baixar MP4</DownloadLink>
                   {r.srt && <DownloadLink href={r.srt}><Download className="h-4 w-4" />.SRT</DownloadLink>}
                 </div>
               </div>
+              <div className="lg:col-span-2"><BrollTimeline events={r.report.broll} /></div>
             </div>
           )}
         </Card>

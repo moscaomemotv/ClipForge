@@ -103,6 +103,7 @@ export const api = {
   accounts: () => req<{ platforms: Platform[] }>('GET', '/api/accounts'),
   connectUrl: (platform: string) => engine(`/accounts/connect/${platform}`),
   disconnect: (id: string) => req('DELETE', `/api/accounts/${id}`),
+  brollInfo: () => req<BrollInfo>('GET', '/api/broll'),
   youtubeOptions: () => req<YoutubeOptions>('GET', '/api/youtube/options'),
   youtubeEdit: (body: any) => req<Job>('POST', '/api/youtube/edit', body),
   thumbnails: (body: any) => req<Job>('POST', '/api/youtube/thumbnail', body),
@@ -125,9 +126,14 @@ export type Platform = { id: string; label: string; publish: boolean; help: stri
 export type Network = { label: string; max_dur: number; ideal: [number, number]; tip: string }
 export type StyleInfo = { label: string; emoji: string; description: string; voice: string
   sfx: { zoom: string[]; cut: string[]; intro: string | null; density: number; volume: number }
-  music: { mood: string; volume: number; duck: number } }
+  music: { mood: string; volume: number; duck: number }; broll?: boolean }
+export type BrollInfo = { topics: Record<string, { label: string; color: string; sfx: string[]; folder: string }>
+  library: number; library_videos: number; folder: string; pexels: boolean }
+export type BrollEvent = { t: number; e: number; topic: string; topic_label: string; label: string; word: string
+  phrase: string; kind: string; display?: string; source?: string; asset_name?: string; credit?: string
+  sfx?: string; motion?: string }
 export type YoutubeOptions = { styles: Record<string, StyleInfo>; voices: Record<string, string>; sfx: string[]
-  music: string[]; tts_voices: Record<string, string> }
+  music: string[]; tts_voices: Record<string, string>; broll: BrollInfo }
 
 export function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
   return new Promise((resolve, reject) => {

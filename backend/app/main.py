@@ -418,9 +418,23 @@ def autoedit_run(req: AutoEditReq) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ area YouTube
 
+def broll_info() -> dict[str, Any]:
+    from .modules.autoedit import broll
+
+    items = broll.library()
+    return {"broll": {"topics": broll.topics_public(), "library": len(items),
+                      "library_videos": sum(1 for i in items if i["video"]),
+                      "folder": str(config.BROLL_DIR), "pexels": bool(config.PEXELS_API_KEY)}}
+
+
+@app.get("/api/broll")
+def broll_options() -> dict[str, Any]:
+    return broll_info()["broll"]
+
+
 @app.get("/api/youtube/options")
 def youtube_options() -> dict[str, Any]:
-    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(),
+    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(), **broll_info(),
             "tts_voices": yt_voice.VOICES}
 
 
@@ -434,6 +448,7 @@ class YoutubeEditReq(BaseModel):
     sfx: dict[str, Any] = Field(default_factory=dict)          # enabled, density, volume
     music: dict[str, Any] = Field(default_factory=dict)        # enabled, file, volume, duck
     narration: dict[str, Any] = Field(default_factory=dict)    # enabled, text, voice, rate, at
+    broll: dict[str, Any] = Field(default_factory=dict)        # enabled, density, mode, online, sfx, motion
     thumbnail: dict[str, Any] = Field(default_factory=dict)    # enabled, texts, accent, font
     model: str | None = None
 

@@ -1,7 +1,7 @@
 """Biblioteca de efeitos sonoros gerados por sintese (numpy), sem direitos autorais.
 
 Na 1a execucao cria assets/sfx/*.wav (whoosh, swipe, pop, ding, boom, riser, click, glitch,
-bass_drop, shutter). Qualquer .wav/.mp3 que voce colocar em assets/sfx tambem aparece e pode
+bass_drop, shutter, cash, tick, alarm, notify, sparkle). Qualquer .wav/.mp3 que voce colocar em assets/sfx tambem aparece e pode
 ser usado nos estilos (o nome do arquivo e o id).
 """
 from __future__ import annotations
@@ -128,8 +128,66 @@ def shutter() -> np.ndarray:
     return np.concatenate([a, gap, b * 0.8])
 
 
+def cash() -> np.ndarray:
+    """Caixa registradora ("ka-ching"): clique metalico + sino brilhante. Para dinheiro/preco."""
+    n = int(SR * 1.1)
+    t = np.arange(n) / SR
+    k = np.zeros(n)
+    m = int(SR * 0.05)
+    k[:m] = _noise(m, 7) * np.exp(-np.arange(m) / SR * 120) * 0.7
+    d = int(SR * 0.09)
+    bell = sum(a * np.sin(2 * np.pi * f * t[: n - d]) * np.exp(-t[: n - d] * kk)
+               for f, a, kk in ((2093, 1.0, 4.0), (3136, 0.6, 5.5), (4186, 0.35, 7.0), (6272, 0.15, 9.0)))
+    k[d:] += bell * 0.8
+    return _stereo(np.tanh(1.3 * k))
+
+
+def tick() -> np.ndarray:
+    """Relogio (4 tiques). Para tempo, prazo, rapidez."""
+    parts = []
+    for i in range(4):
+        m = int(SR * 0.03)
+        tt = np.arange(m) / SR
+        f = 2600 if i % 2 == 0 else 2100
+        parts.append(np.sin(2 * np.pi * f * tt) * np.exp(-tt * 180) + _noise(m, 8 + i) * np.exp(-tt * 300) * 0.3)
+        parts.append(np.zeros(int(SR * 0.22)))
+    return _stereo(np.concatenate(parts))
+
+
+def alarm() -> np.ndarray:
+    """Bipe duplo de alerta. Para urgencia ("ultimas vagas", "so hoje")."""
+    parts = []
+    for _ in range(2):
+        m = int(SR * 0.13)
+        tt = np.arange(m) / SR
+        parts.append(np.sign(np.sin(2 * np.pi * 1250 * tt)) * 0.35 * _env(m, 0.02, 0.15))
+        parts.append(np.zeros(int(SR * 0.07)))
+    return _stereo(np.concatenate(parts))
+
+
+def notify() -> np.ndarray:
+    """Notificacao de celular (duas notas). Para app, celular, redes sociais, mensagem."""
+    n1, n2 = int(SR * 0.11), int(SR * 0.35)
+    t1, t2 = np.arange(n1) / SR, np.arange(n2) / SR
+    a = np.sin(2 * np.pi * 1568 * t1) * np.exp(-t1 * 22)
+    b = (np.sin(2 * np.pi * 2093 * t2) + 0.3 * np.sin(2 * np.pi * 4186 * t2)) * np.exp(-t2 * 9)
+    return _stereo(np.concatenate([a, b]) * 0.8)
+
+
+def sparkle() -> np.ndarray:
+    """Brilho magico (arpejo agudo). Para solucao, segredo, bonus, presente."""
+    out = np.zeros(int(SR * 1.0))
+    for i, f in enumerate((2637, 3136, 3951, 4699, 5274)):
+        st = int(SR * 0.06 * i)
+        m = len(out) - st
+        tt = np.arange(m) / SR
+        out[st:] += np.sin(2 * np.pi * f * tt) * np.exp(-tt * 6) * (0.9 - 0.12 * i)
+    return _stereo(out, pan=np.linspace(-0.5, 0.5, len(out)))
+
+
 SOUNDS = {"whoosh": whoosh, "swipe": swipe, "pop": pop, "ding": ding, "boom": boom, "bass_drop": bass_drop,
-          "riser": riser, "click": click, "glitch": glitch, "shutter": shutter}
+          "riser": riser, "click": click, "glitch": glitch, "shutter": shutter,
+          "cash": cash, "tick": tick, "alarm": alarm, "notify": notify, "sparkle": sparkle}
 
 
 def write_wav(path: Path, data: np.ndarray, peak_db: float = -3.0) -> None:

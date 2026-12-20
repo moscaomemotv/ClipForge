@@ -85,6 +85,17 @@ STYLES: dict[str, dict[str, Any]] = {
         "sfx": {"zoom": ["boom", "whoosh"], "cut": [], "intro": "riser", "density": 0.7, "volume": 0.55},
         "music": {"mood": "epico", "volume": 0.12, "duck": 0.3},
     },
+    "marketing": {
+        "label": "Marketing / Vendas", "emoji": "📈",
+        "description": "Imagens, motions e sons escolhidos pelo que você fala: dinheiro, oferta, prazo, chamada para ação.",
+        "autoedit": {"silence": {"min_silence": 0.35, "remove_fillers": True},
+                     "color": {"saturation": 1.14, "lut": "Vibrante.cube", "strength": 0.9},
+                     "motion": {"intensity": 1.15}, "captions": {"enabled": True, "style": {"preset": "highlight"}},
+                     "broll": {"enabled": True, "density": 0.65, "mode": "auto", "sfx": True, "motion": True}},
+        "voice": "estudio",
+        "sfx": {"zoom": ["whoosh", "pop"], "cut": [], "intro": "riser", "density": 0.35, "volume": 0.55},
+        "music": {"mood": "energia", "volume": 0.09, "duck": 0.3},
+    },
     "humor": {
         "label": "Humor / Entretenimento", "emoji": "😂",
         "description": "Pop e ding nos momentos engraçados, cores vivas, ritmo rápido e legenda viral.",
@@ -97,6 +108,9 @@ STYLES: dict[str, dict[str, Any]] = {
 }
 
 _KEYWORDS = {
+    "marketing": r"\b(oferta|desconto|promo[cç][aã]o|cupom|link na bio|link da bio|clique|compre|garanta|garantia|"
+                 r"cliente|vagas|b[oô]nus|produto|lan[cç]amento|tr[aá]fego|an[uú]ncio|funil|convers[aã]o|"
+                 r"faturamento|faturar|r\$\s?\d+)\b",
     "gaming": r"\b(jogo|game|gameplay|partida|fase|boss|minecraft|free ?fire|gta|fortnite|valorant|ranked|skin|live)\b",
     "tutorial": r"\b(passo|tutorial|aprender|configurar|clique|instalar|aula|exemplo|primeiro|segundo|como fazer|dica)\b",
     "motivacional": r"\b(sucesso|dinheiro|neg[oó]cio|empreend|vender|vendas|meta|disciplina|mentalidade|milh[aã]o|investir)\b",
@@ -137,6 +151,7 @@ def resolve(style_id: str, overrides: dict[str, Any] | None = None) -> dict[str,
 
 
 def public() -> dict[str, Any]:
-    return {"styles": {k: {kk: v[kk] for kk in ("label", "emoji", "description", "voice", "sfx", "music")}
+    return {"styles": {k: {**{kk: v[kk] for kk in ("label", "emoji", "description", "voice", "sfx", "music")},
+                           "broll": bool(v.get("autoedit", {}).get("broll", {}).get("enabled"))}
                        for k, v in STYLES.items()},
             "voices": {k: v["label"] for k, v in VOICE_PRESETS.items()}}
