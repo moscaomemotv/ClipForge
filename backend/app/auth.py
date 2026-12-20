@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from typing import Any
@@ -109,9 +110,39 @@ def provider_settings() -> dict[str, bool]:
 
 # ------------------------------------------------------------------ sessoes locais
 
+def email_verified(user: dict[str, Any]) -> bool:
+    """E-mail confirmado pelo Supabase (codigo/link) ou declarado verificado pelo provedor OAuth."""
+    email = (user.get("email") or "").lower()
+    if not email:
+        return False
+    if user.get("email_confirmed_at"):
+        return True
+    for ident in user.get("identities") or []:
+        d = ident.get("identity_data") or {}
+        if (d.get("email") or "").lower() == email and d.get("email_verified") is True:
+            return True
+    return False
+
+
+def role_for(user: dict[str, Any]) -> str:
+    email = (user.get("email") or "").lower()
+    return "admin" if email and email in config.ADMIN_EMAILS and email_verified(user) else "user"
+
+
+# O que cada papel pode usar. "user" = usuario comum; os limites ficam aqui para ajustar depois.
+ROLE_FEATURES: dict[str, dict[str, Any]] = {
+    "admin": {"modules": "all", "max_clips": 20, "publish": True, "admin_panel": True},
+    "user": {"modules": "all", "max_clips": int(os.getenv("CLIPFORGE_USER_MAX_CLIPS", "20")), "publish": True,
+             "admin_panel": False},
+}
+
+
 def _profile(user: dict[str, Any]) -> dict[str, Any]:
     md = user.get("user_metadata") or {}
+    role = role_for(user)
     return {
+        "role": role,
+        "features": ROLE_FEATURES[role],
         "id": user.get("id"),
         "email": user.get("email") or None,
         "phone": user.get("phone") or None,
@@ -357,3 +388,20 @@ async def guard(request: Request, call_next) -> Response:
         if not current_user(request):
             return JSONResponse({"detail": "Entre na sua conta", "login": True}, status_code=401)
     return await call_next(request)
+
+
+def require_admin(request: Request) -> dict[str, Any]:
+    """Dependencia: so a conta admin (ou o PC sem login configurado) passa."""
+    if not config.AUTH_ENABLED:
+        return {"id": "local", "role": "admin"}
+    u = current_user(request)
+    if not u or u.get("role") != "admin":
+        raise HTTPException(403, "Somente a conta administradora")
+    return u
+
+
+def features(request: Request) -> dict[str, Any]:
+    if not config.AUTH_ENABLED:
+        return ROLE_FEATURES["admin"]
+    u = current_user(request)
+    return (u or {}).get("features") or ROLE_FEATURES["user"]

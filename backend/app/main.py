@@ -373,7 +373,8 @@ class ClipsReq(BaseModel):
 
 
 @app.post("/api/clips/run")
-def clips_run(req: ClipsReq) -> dict[str, Any]:
+def clips_run(req: ClipsReq, request: Request) -> dict[str, Any]:
+    req.n_clips = min(req.n_clips, int(auth.features(request)["max_clips"]))
     if not req.media_id and not req.url:
         raise HTTPException(400, "Envie um video ou cole um link.")
     if req.max_dur <= req.min_dur:
@@ -490,7 +491,8 @@ class SocialReq(ClipsReq):
 
 
 @app.post("/api/social/run")
-def social_run(req: SocialReq) -> dict[str, Any]:
+def social_run(req: SocialReq, request: Request) -> dict[str, Any]:
+    req.n_clips = min(req.n_clips, int(auth.features(request)["max_clips"]))
     if not req.media_id and not req.url:
         raise HTTPException(400, "Envie um video ou cole um link.")
     return worker.submit("social_pack", req.model_dump())
@@ -504,6 +506,8 @@ class PublishReq(BaseModel):
 
 @app.post("/api/publish")
 def publish(req: PublishReq, request: Request) -> dict[str, Any]:
+    if not auth.features(request).get("publish"):
+        raise HTTPException(403, "Sua conta nao pode publicar")
     owner = auth.owner(request)
     try:
         acc = accounts.get_account(owner, req.account_id)
@@ -521,6 +525,43 @@ def publish(req: PublishReq, request: Request) -> dict[str, Any]:
         raise HTTPException(404, str(e)) from e
     return worker.submit("publish", {"owner": owner, "account_id": req.account_id, "video": video, "meta": meta,
                                      "platform": acc["platform"], "account": acc["name"]})
+
+
+@app.get("/api/admin/overview")
+def admin_overview(request: Request) -> dict[str, Any]:
+    """Painel da conta admin: quem entrou neste PC, contas vinculadas e uso."""
+    auth.require_admin(request)
+    import json as _json
+    import time as _time
+
+    rows = db.fetchall("SELECT user_id, profile, created_at, expires_at FROM sessions ORDER BY created_at DESC")
+    users: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        p = _json.loads(r["profile"])
+        u = users.setdefault(r["user_id"], {"id": r["user_id"], "name": p.get("name"), "email": p.get("email"),
+                                            "phone": p.get("phone"), "provider": p.get("provider"),
+                                            "role": p.get("role", "user"), "last_login": r["created_at"],
+                                            "active_sessions": 0})
+        if r["expires_at"] > _time.time():
+            u["active_sessions"] += 1
+    accs = db.fetchall("SELECT owner, platform, name FROM social_accounts")
+    for u in users.values():
+        u["accounts"] = [f"{a['platform']}: {a['name']}" for a in accs if a["owner"] == u["id"]]
+    jobs = db.list_jobs(500)
+    by_kind: dict[str, int] = {}
+    for j in jobs:
+        by_kind[j["kind"]] = by_kind.get(j["kind"], 0) + 1
+    return {"users": list(users.values()), "jobs_by_kind": by_kind, "jobs_total": len(jobs),
+            "login_enabled": config.AUTH_ENABLED, "admins_configured": len(config.ADMIN_EMAILS),
+            "roles": auth.ROLE_FEATURES}
+
+
+@app.post("/api/admin/sessions/{user_id}/revoke")
+def admin_revoke(user_id: str, request: Request) -> dict[str, bool]:
+    """Derruba as sessoes de um usuario neste PC."""
+    auth.require_admin(request)
+    db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    return {"ok": True}
 
 
 app.include_router(auth.router)

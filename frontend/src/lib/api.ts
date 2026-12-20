@@ -42,7 +42,7 @@ function absolutize<T>(data: T): T {
   return data
 }
 
-export type User = { id: string; name: string; email: string | null; phone: string | null; avatar: string | null; provider: string | null }
+export type User = { id: string; role: 'admin' | 'user'; features: Record<string, any>; name: string; email: string | null; phone: string | null; avatar: string | null; provider: string | null }
 export type AuthConfig = { enabled: boolean; providers: Record<string, boolean>; user: User | null }
 
 /** Sessao expirada ou login exigido: o App mostra a tela de login. */
@@ -95,6 +95,9 @@ export const api = {
     req<{ ok: boolean; user: User }>('POST', '/auth/verify', { ...target, code }),
   logout: () => req('POST', '/auth/logout'),
   loginUrl: (provider: string) => engine(`/auth/login/${provider}?next=${encodeURIComponent('/' + location.hash)}`),
+
+  adminOverview: () => req<any>('GET', '/api/admin/overview'),
+  adminRevoke: (id: string) => req('POST', `/api/admin/sessions/${id}/revoke`),
 
   // redes e YouTube
   accounts: () => req<{ platforms: Platform[] }>('GET', '/api/accounts'),

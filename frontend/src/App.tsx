@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
-  Share2, Wand, Wrench, SquarePlay, Camera as Instagram, Music2, ThumbsUp, Flame } from 'lucide-react'
+  Share2, Wand, Wrench, SquarePlay, Camera as Instagram, Music2, ThumbsUp, Flame, Crown } from 'lucide-react'
 import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
 import { setCloudUser } from './lib/cloud'
 import { LoginPage } from './pages/LoginPage'
+import { AdminPage } from './pages/AdminPage'
 import { YouTubeStudioPage } from './pages/YouTubeStudioPage'
 import { SocialPage } from './pages/SocialPage'
 import { ThumbnailsPage } from './pages/ThumbnailsPage'
@@ -18,7 +19,7 @@ import { AutoEditPage } from './pages/AutoEditPage'
 import { BrandsPage } from './pages/BrandsPage'
 
 export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
-  | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
+  | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
 type Area = 'youtube' | 'social' | 'tools'
 
 const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
@@ -44,6 +45,7 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'brands', label: 'Marcas', icon: BadgeCheck, area: 'tools' },
   { id: 'queue', label: 'Fila', icon: ListChecks, area: 'tools' },
   { id: 'cloud', label: 'Nuvem', icon: Cloud, area: 'tools' },
+  { id: 'admin', label: 'Admin', icon: Crown, area: 'tools' },
 ]
 const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', tools: 'home' }
 
@@ -70,7 +72,8 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
     return NAV.some((n) => n.id === h) ? h : 'youtube'
   })
   const area = NAV.find((n) => n.id === page)?.area ?? 'youtube'
-  const nav = NAV.filter((n) => n.area === area)
+  const isAdmin = auth.user?.role === 'admin'
+  const nav = NAV.filter((n) => n.area === area && (n.id !== 'admin' || isAdmin))
   const { platforms, load: reloadAccounts } = usePlatforms()
   const [presets, setPresets] = useState<Presets | null>(null)
   const [offline, setOffline] = useState(false)
@@ -143,7 +146,10 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
             <div className="flex items-center gap-2 rounded-xl bg-slate-950/50 p-2">
               {auth.user.avatar ? <img src={auth.user.avatar} referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
                 : <span className="grid h-8 w-8 place-items-center rounded-full bg-cyan-400/20 text-sm font-bold text-cyan-100">{auth.user.name.slice(0, 1).toUpperCase()}</span>}
-              <span className="hidden min-w-0 flex-1 truncate text-xs text-slate-300 lg:block" title={auth.user.email ?? auth.user.phone ?? ''}>{auth.user.name}</span>
+              <span className="hidden min-w-0 flex-1 lg:block" title={auth.user.email ?? auth.user.phone ?? ''}>
+                <span className="block truncate text-xs text-slate-300">{auth.user.name}</span>
+                {isAdmin && <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300"><Crown className="h-3 w-3" />Admin</span>}
+              </span>
               <button title="Sair" className="text-slate-500 hover:text-rose-300" onClick={onLogout}><LogOut className="h-4 w-4" /></button>
             </div>
           )}
@@ -174,6 +180,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
         {page === 'brands' && <BrandsPage />}
         {page === 'queue' && <QueuePage go={setPage} />}
+        {page === 'admin' && isAdmin && <AdminPage />}
         {page === 'cloud' && <CloudPage enabled={auth.enabled} user={auth.user} />}
       </main>
       {/* celular: menu fixo embaixo */}

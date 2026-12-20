@@ -151,3 +151,35 @@ def test_accounts_need_keys():
             assert plats["youtube"]["configured"] is False
             assert cl.get("/accounts/connect/youtube", follow_redirects=False).status_code == 400
         assert cl.post("/api/publish", json={"account_id": "nao", "video": "/files/x.mp4"}).status_code == 404
+
+
+def test_admin_role(monkeypatch):
+    from app import auth
+    from app.main import app
+
+    monkeypatch.setattr(config, "ADMIN_EMAILS", {"dono@exemplo.com"})
+    base = {"id": "a1", "email": "Dono@exemplo.com"}
+    assert auth.role_for(base) == "user"                                   # nao verificado
+    assert auth.role_for({**base, "email_confirmed_at": "2026-12-20"}) == "admin"
+    assert auth.role_for({**base, "identities": [{"identity_data": {"email": "dono@exemplo.com",
+                                                                     "email_verified": True}}]}) == "admin"
+    assert auth.role_for({"id": "b", "email": "outro@exemplo.com", "email_confirmed_at": "x"}) == "user"
+
+    import time
+
+    def session(uid: str, prof: dict) -> str:
+        raw = security.new_token()
+        db.execute("INSERT INTO sessions (id_hash, user_id, profile, tokens, created_at, expires_at) VALUES (?,?,?,?,?,?)",
+                   (security.hash_token(raw), uid, json.dumps(prof), security.encrypt({"access_token": "x",
+                    "expires_at": time.time() + 3600}), time.time(), time.time() + 3600))
+        return raw
+
+    with TestClient(app) as cl:
+        monkeypatch.setattr(config, "AUTH_ENABLED", True)
+        cl.cookies.set("cf_session", session("u2", auth._profile({"id": "u2", "email": "outro@exemplo.com",
+                                                                  "email_confirmed_at": "x"})))
+        assert cl.get("/auth/me").json()["user"]["role"] == "user"
+        assert cl.get("/api/admin/overview").status_code == 403
+        cl.cookies.set("cf_session", session("a1", auth._profile({**base, "email_confirmed_at": "x"})))
+        r = cl.get("/api/admin/overview")
+        assert r.status_code == 200 and any(u["role"] == "admin" for u in r.json()["users"])

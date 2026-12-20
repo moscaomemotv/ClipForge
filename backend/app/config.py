@@ -75,6 +75,9 @@ SUPABASE_ANON_KEY = os.getenv("CLIPFORGE_SUPABASE_ANON_KEY", "")
 # auto = liga o login quando SUPABASE_URL e a chave estao no .env | on | off
 LOGIN_MODE = os.getenv("CLIPFORGE_LOGIN", "auto").lower()
 AUTH_ENABLED = LOGIN_MODE == "on" or (LOGIN_MODE == "auto" and bool(SUPABASE_URL and SUPABASE_ANON_KEY))
+# Contas administradoras (tudo liberado), separadas por virgula. So valem com o e-mail VERIFICADO
+# pelo provedor (Google/Apple/codigo por e-mail); a decisao e do backend, nunca do navegador.
+ADMIN_EMAILS = {e.strip().lower() for e in os.getenv("CLIPFORGE_ADMIN_EMAILS", "").split(",") if e.strip()}
 SESSION_DAYS = int(os.getenv("CLIPFORGE_SESSION_DAYS", "30"))
 # Chave que criptografa os tokens das redes no disco. Vazio = gerada em data/.secret_key na 1a execucao.
 SECRET_KEY = os.getenv("CLIPFORGE_SECRET_KEY", "")
