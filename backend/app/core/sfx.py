@@ -1,7 +1,7 @@
 """Biblioteca de efeitos sonoros gerados por sintese (numpy), sem direitos autorais.
 
 Na 1a execucao cria assets/sfx/*.wav (whoosh, swipe, pop, ding, boom, riser, click, glitch,
-bass_drop, shutter, cash, tick, alarm, notify, sparkle). Qualquer .wav/.mp3 que voce colocar em assets/sfx tambem aparece e pode
+bass_drop, shutter, cash, tick, alarm, notify, sparkle, pen). Qualquer .wav/.mp3 que voce colocar em assets/sfx tambem aparece e pode
 ser usado nos estilos (o nome do arquivo e o id).
 """
 from __future__ import annotations
@@ -185,9 +185,22 @@ def sparkle() -> np.ndarray:
     return _stereo(out, pan=np.linspace(-0.5, 0.5, len(out)))
 
 
+def pen() -> np.ndarray:
+    """Caneta riscando (traco rapido de marcador). Para riscar uma palavra / quebrar objecao."""
+    d = 0.42
+    n = int(SR * d)
+    t = np.arange(n) / SR
+    x = _noise(n, 7)
+    x -= _lowpass_sweep(x, np.full(n, 1800.0))               # tira o grave: fica o "chiado" do papel
+    x = _lowpass_sweep(x, np.full(n, 7000.0))
+    stroke = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 9 * t))  # vai-e-volta do traco
+    env = _env(n, 0.03, 0.35) * np.clip(1 - t / d, 0, 1) ** 0.5
+    return _stereo(x * stroke * env, pan=np.linspace(-0.4, 0.4, n))
+
+
 SOUNDS = {"whoosh": whoosh, "swipe": swipe, "pop": pop, "ding": ding, "boom": boom, "bass_drop": bass_drop,
           "riser": riser, "click": click, "glitch": glitch, "shutter": shutter,
-          "cash": cash, "tick": tick, "alarm": alarm, "notify": notify, "sparkle": sparkle}
+          "cash": cash, "tick": tick, "alarm": alarm, "notify": notify, "sparkle": sparkle, "pen": pen}
 
 
 def write_wav(path: Path, data: np.ndarray, peak_db: float = -3.0) -> None:
