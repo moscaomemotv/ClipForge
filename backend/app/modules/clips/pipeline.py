@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from ...core import brands, ffmpeg, media, motion_engine, subtitles, templates
+from ...core import brands, burned_subs, ffmpeg, media, motion_engine, sfx, storyboard, subtitles, templates
 from ...core.download import download
 from ...core.transcribe import words_in_range
 from ...worker import JobContext, register
@@ -23,11 +23,15 @@ def _even(v: float) -> int:
 def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], start: float, end: float,
                 out: Path, style: dict[str, Any] | None, mode: str = "auto", captions: bool = True,
                 on_progress=None, motion: dict[str, Any] | None = None, title: str = "",
-                graphics: dict[str, Any] | None = None, brand: dict[str, Any] | None = None) -> dict[str, Any]:
+                graphics: dict[str, Any] | None = None, brand: dict[str, Any] | None = None,
+                clean_box: dict[str, Any] | None = None, story_sfx: bool = True) -> dict[str, Any]:
     """Corta, enquadra, aplica motions/camadas do template, legenda, marca d'agua e normaliza o audio.
 
     graphics = {"layers": [...], "slot": {x,y,w,h,radius} | None, "content": {...}}
     Com slot, o video entra so naquele retangulo e a camada do Remotion (com o "buraco") vai por cima.
+    Com camadas, o conteudo do template (prints, numeros, lista, titulo...) e montado pelo roteiro da fala
+    (core/storyboard.py); o que o usuario preencheu na aba Conteudo tem prioridade.
+    clean_box: regiao de legenda queimada no video original, apagada antes do enquadramento.
     """
     work = out.parent
     dur = max(0.5, end - start)
@@ -92,8 +96,18 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
             f"[b]scale={vw}:{vh}:force_original_aspect_ratio=decrease[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[vbase]")
 
+    if clean_box:   # legenda queimada no original: apaga antes de enquadrar (a nossa entra depois)
+        chains = [c.replace("[0:v]", "[vsrc]", 1) for c in chains]
+        chains.insert(0, f"[0:v]{burned_subs.clean_filter(clean_box)}[vsrc]")
     last = "vbase"
     words = words_in_range(transcript, start, end)
+    story: dict[str, Any] | None = None
+    story_events: list[dict[str, Any]] = []
+    content = (graphics or {}).get("content") or {}
+    if layers and (graphics or {}).get("auto_content", True):
+        sb = storyboard.build(words, dur, layers, content, work, out.stem, bool((graphics or {}).get("online")))
+        content, story = sb["content"], sb["story"]
+        story_events = sb["sfx"] if story_sfx else []
     mo = templates.normalize_motion(motion) if motion else None
     fps = min(float(info.get("fps") or 30) or 30, 60)
     zev = effects.zoom_events(words, dur, mo["zoom"]) if mo else []
@@ -109,7 +123,7 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
         try:
             pattern, ofps = motion_engine.render_overlay(
                 {"layers": layers, "slot": slot, "words": words, "duration": dur, "title": title,
-                 "content": (graphics or {}).get("content") or {}},
+                 "content": content},
                 work / f"{out.stem}_motion", lambda p: prog(track_share + 0.25 * p))
             inputs += ["-framerate", f"{ofps:g}", "-i", pattern.relative_to(work).as_posix()]
             chains.append(f"[{last}][1:v]overlay=0:0:eof_action=pass:format=auto[vov]")
@@ -154,13 +168,25 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     if info.get("has_audio"):
         # fades curtinhos no audio: sem "clique" no inicio e o fim nao corta seco no meio da palavra
         fo = max(0.0, dur - 0.18)
+        evs = [e for e in story_events if sfx.path(e["sound"])]
         chains.append(f"[0:a]loudnorm=I={lufs:g}:TP=-1.5:LRA=11,aresample=48000,"
-                      f"afade=t=in:st=0:d=0.04,afade=t=out:st={fo:.3f}:d=0.18[aout]")
+                      f"afade=t=in:st=0:d=0.04,afade=t=out:st={fo:.3f}:d=0.18[{'avoz' if evs else 'aout'}]")
+        if evs:   # efeitos sonoros nos momentos do roteiro (itens, numeros, gancho)
+            labels = ["[avoz]"]
+            for i, ev in enumerate(evs):
+                k = inputs.count("-i")
+                inputs += ["-i", str(sfx.path(ev["sound"]))]
+                d = int(ev["t"] * 1000)
+                chains.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={ev['vol']:.3f},"
+                              f"adelay={d}|{d}[sx{i}]")
+                labels.append(f"[sx{i}]")
+            chains.append(f"{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0:dropout_transition=0,"
+                          "alimiter=limit=0.89:level=false[aout]")
         a_map = ["-map", "[aout]"]
     script = work / f"{out.stem}.filter"
     script.write_text(";\n".join(chains), encoding="utf-8")
     cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), "-map", f"[{last}]", *a_map,
-                            "-t", f"{dur:.3f}", *ffmpeg.encode_args("high"), out.name)
+                            "-sn", "-t", f"{dur:.3f}", *ffmpeg.encode_args("high"), out.name)
     base = track_share + (0.25 if layers else 0)
     ffmpeg.run_with_progress(cmd, dur, lambda p: prog(base + (1 - base) * p), cwd=work)
     if layers:
@@ -169,7 +195,8 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     return {"video": media.file_url(out), "thumb": media.file_url(thumb) if thumb else None,
             "srt": media.file_url(work / f"{out.stem}.srt") if captions else None,
             "mode": used_mode, "face_coverage": round(coverage, 2) if coverage is not None else None,
-            "camera": camera, "warnings": warnings}
+            "camera": camera, "warnings": warnings, "story": story, "content": content if layers else None,
+            "sfx": len(story_events)}
 
 
 def _get_media(ctx: JobContext, p: dict[str, Any], start: float, end: float) -> str:
@@ -192,7 +219,8 @@ def _render_cfg(p: dict[str, Any]) -> dict[str, Any]:
     else:
         cfg = {"caption": p.get("style"), "motion": p.get("motion"), "reframe": p.get("reframe", "auto"),
                "layers": [], "slot": None}
-    cfg["graphics"] = {"layers": cfg.get("layers") or [], "slot": cfg.get("slot"), "content": p.get("content") or {}}
+    cfg["graphics"] = {"layers": cfg.get("layers") or [], "slot": cfg.get("slot"), "content": p.get("content") or {},
+                       "auto_content": p.get("auto_content", True), "online": bool(p.get("online_images"))}
     cfg["brand"] = brands.get(p.get("brand_id"))
     return cfg
 
@@ -221,6 +249,10 @@ def job_clips(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     if not found:
         raise RuntimeError("Nao encontrei fala suficiente no video para gerar cortes.")
 
+    clean_box = None
+    if p.get("remove_burned_subs", True) and p.get("captions", True):
+        ctx.progress(0.51, "Procurando legenda queimada no video...")
+        clean_box = burned_subs.detect(src)
     clips = []
     for i, h in enumerate(found, 1):
         lo = 0.52 + 0.46 * (i - 1) / len(found)
@@ -229,8 +261,8 @@ def job_clips(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         end = min(h["end"], meta["duration"])
         r = render_clip(src, meta, tr, h["start"], end, out_dir / f"corte_{i:02d}.mp4", cfg["caption"],
                         cfg["reframe"], bool(p.get("captions", True)), sub, cfg["motion"], h.get("title", ""),
-                        cfg["graphics"], cfg["brand"])
-        clips.append({**h, "end": end, **r, "index": i})
+                        cfg["graphics"], cfg["brand"], clean_box, bool(p.get("sfx", True)))
+        clips.append({**h, "end": end, **r, "index": i, "burned_subs": clean_box})
     (out_dir / "clips.json").write_text(json.dumps(clips, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"media_id": media_id, "clips": clips}
 
@@ -246,8 +278,10 @@ def job_clip_render(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     if end - start < 1:
         raise ValueError("O corte precisa ter pelo menos 1 segundo.")
     cfg = _render_cfg(p)
-    r = render_clip(media.source_path(media_id), meta, tr, start, end, out_dir / "corte_editado.mp4",
+    src = media.source_path(media_id)
+    clean_box = burned_subs.detect(src) if p.get("remove_burned_subs", True) and p.get("captions", True) else None
+    r = render_clip(src, meta, tr, start, end, out_dir / "corte_editado.mp4",
                     cfg["caption"], cfg["reframe"], bool(p.get("captions", True)),
                     ctx.sub(0.2, 1.0, "Renderizando corte..."), cfg["motion"], p.get("title") or "",
-                    cfg["graphics"], cfg["brand"])
+                    cfg["graphics"], cfg["brand"], clean_box, bool(p.get("sfx", True)))
     return {"media_id": media_id, "start": start, "end": end, **r}

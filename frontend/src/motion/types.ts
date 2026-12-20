@@ -39,7 +39,12 @@ export type IconName = 'brain' | 'cycle' | 'arrow' | 'bolt' | 'target' | 'check'
 
 /** Texto/imagens de cada corte (preenchidos na aba Conteúdo); sobrescrevem os padrões das camadas. */
 export type MotionContent = {
-  title?: string; list?: string[]; stats?: { label?: string; stat?: string; sub?: string; image?: string | null }[]
+  title?: string; list?: string[]; stats?: { label?: string; stat?: string; sub?: string; image?: string | null; at?: number; countAt?: number }[]
+  /** Preenchidos pelo roteiro da fala (backend): segundo em que cada coisa e dita. */
+  listTimes?: (number | null)[]
+  script?: { title?: string; lines?: string[]; times?: number[] }
+  icons?: { icon: IconName; t: number }[]
+  chart?: { blocks?: ChartBlock[]; goalLabel?: string; starts?: number[] }
 }
 
 export type OverlayProps = {

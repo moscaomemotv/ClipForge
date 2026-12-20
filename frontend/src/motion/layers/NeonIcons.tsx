@@ -6,12 +6,24 @@ import { glowFilter, type Ctx } from './ctx'
 /** Um icone neon por vez, com entrada pop e pulso de brilho. "cycle" acende os numeros 1-4 em sequencia. */
 export function NeonIcons({ layer, ctx }: { layer: NeonIconsLayer; ctx: Ctx }) {
   const icons = layer.icons?.length ? layer.icons : ['brain', 'cycle', 'arrow', 'bolt'] as const
-  const every = layer.every ?? 2.6
+  let every = layer.every ?? 2.6
   const start = layer.start ?? 0.6
-  if (ctx.t < start) return null
-  const idx = Math.floor((ctx.t - start) / every) % icons.length
-  const local = (ctx.t - start) % every
-  const name = icons[idx]
+  const tl = ctx.content.icons
+  let name = icons[0]
+  let local = 0
+  if (tl?.length) {
+    // icone do tema que esta sendo falado (roteiro)
+    let k = -1
+    for (let i = 0; i < tl.length; i++) if (tl[i].t <= ctx.t) k = i
+    if (k < 0) return null
+    name = tl[k].icon
+    local = ctx.t - tl[k].t
+    every = Math.max(1, (tl[k + 1]?.t ?? ctx.duration + 0.3) - tl[k].t)
+  } else {
+    if (ctx.t < start) return null
+    name = icons[Math.floor((ctx.t - start) / every) % icons.length]
+    local = (ctx.t - start) % every
+  }
   const size = layer.size ?? 240
   const color = layer.color ?? '#c4b5fd'
   const glow = layer.glow ?? '#7c3aed'
