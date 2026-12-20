@@ -126,8 +126,22 @@ def chromium_path() -> str | None:
     return None
 
 
+# A porta de entrada e sempre o site; o motor deste PC entra como turbo (?pc=1).
+# Sem internet, abre a interface servida pelo proprio motor.
+SITE = os.getenv("CLIPFORGE_SITE", "https://clip-forge-rose.vercel.app").rstrip("/")
+
+
+def _site_online() -> bool:
+    try:
+        with urllib.request.urlopen(SITE + "/manifest.webmanifest", timeout=4) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def open_window(port: int) -> None:
-    url = f"http://127.0.0.1:{port}/"
+    local = f"http://127.0.0.1:{port}"
+    url = f"{SITE}/?pc=1&engine={local}#home" if _site_online() else local + "/"
     exe = chromium_path()
     if exe:
         subprocess.Popen([exe, f"--app={url}", "--window-size=1320,880"], close_fds=True)
