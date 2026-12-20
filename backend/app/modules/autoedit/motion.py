@@ -42,11 +42,25 @@ def zoom_expr(plan: list[dict[str, float]]) -> str:
     return "1" + "".join("+" + t for t in terms) if terms else "1"
 
 
-def zoompan_filter(plan: list[dict[str, float]], w: int, h: int, fps: float) -> str:
+def shake_expr(shakes: list[dict[str, float]], axis: str) -> str:
+    """Tremida curta (problema/urgencia): deslocamento senoidal que some ao longo da janela."""
+    f1, f2 = (23.0, 31.0) if axis == "x" else (29.0, 19.0)
+    dim = "iw" if axis == "x" else "ih"
+    return "".join(
+        f"+{dim}*{s['a']:.4f}*sin({f1}*it+{f2 / 10:.2f})*max(0,1-(it-{s['s']:.3f})/{max(0.05, s['e'] - s['s']):.3f})"
+        f"*between(it,{s['s']:.3f},{s['e']:.3f})" for s in shakes)
+
+
+def zoompan_filter(plan: list[dict[str, float]], w: int, h: int, fps: float,
+                   shakes: list[dict[str, float]] | None = None) -> str:
     if not plan:
         return ""
     z = zoom_expr(plan)
-    return (f"zoompan=z='min(1.5,{z})':d=1:x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+    x, y = "iw/2-iw/zoom/2", "ih/2-ih/zoom/2"
+    if shakes:
+        x = f"max(0,min(iw-iw/zoom,{x}{shake_expr(shakes, 'x')}))"
+        y = f"max(0,min(ih-ih/zoom,{y}{shake_expr(shakes, 'y')}))"
+    return (f"zoompan=z='min(1.5,{z})':d=1:x='{x}':y='{y}'"
             f":s={w}x{h}:fps={fps:g}")
 
 

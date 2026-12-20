@@ -372,6 +372,10 @@ class ClipsReq(BaseModel):
     template: str | None = None    # id de um template da pasta /templates
     motion: dict[str, Any] | None = None
     content: dict[str, Any] | None = None   # textos/imagens das camadas de motion graphics
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
     model: str | None = None
 
@@ -397,6 +401,10 @@ class ClipRenderReq(BaseModel):
     motion: dict[str, Any] | None = None
     title: str | None = None       # texto do gancho quando o template usa "auto"
     content: dict[str, Any] | None = None
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
 
 
@@ -422,12 +430,26 @@ def autoedit_run(req: AutoEditReq) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ area YouTube
 
+def broll_info() -> dict[str, Any]:
+    from .modules.autoedit import broll
+
+    items = broll.library()
+    return {"broll": {"topics": broll.topics_public(), "library": len(items),
+                      "library_videos": sum(1 for i in items if i["video"]),
+                      "folder": str(config.BROLL_DIR), "pexels": bool(config.PEXELS_API_KEY)}}
+
+
+@app.get("/api/broll")
+def broll_options() -> dict[str, Any]:
+    return broll_info()["broll"]
+
+
 @app.get("/api/youtube/options")
 def youtube_options(request: Request) -> dict[str, Any]:
     from .modules.voice import profiles as voice_profiles
 
     owner = auth.owner(request)
-    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(),
+    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(), **broll_info(),
             "tts_voices": voice_api.voice_options(owner),
             "tts_default": voice_profiles.get_settings(owner)["default_voice"]}
 
@@ -442,6 +464,7 @@ class YoutubeEditReq(BaseModel):
     sfx: dict[str, Any] = Field(default_factory=dict)          # enabled, density, volume
     music: dict[str, Any] = Field(default_factory=dict)        # enabled, file, volume, duck
     narration: dict[str, Any] = Field(default_factory=dict)    # enabled, text, voice, rate, at
+    broll: dict[str, Any] = Field(default_factory=dict)        # enabled, density, mode, online, sfx, motion
     thumbnail: dict[str, Any] = Field(default_factory=dict)    # enabled, texts, accent, font
     model: str | None = None
 
