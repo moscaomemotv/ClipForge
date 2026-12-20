@@ -29,7 +29,7 @@ O app agora tem 3 áreas no menu: **YouTube**, **Redes Sociais** e **Ferramentas
 | **YouTube > Canal** | Vincula o canal (OAuth do Google). |
 | **Redes Sociais** | Uma página para cada rede (Instagram, TikTok, Facebook, Kwai) com o vínculo da conta e a geração de vídeos só daquela rede, mais "Todas as redes" para gerar o pacote completo. Vincula Instagram e TikTok (Facebook usa a mesma conexão da Meta; Kwai é exportação manual) e gera um **pacote de cortes por rede**: duração dentro do limite de cada uma, legenda do post no tamanho certo, hashtags e chamada. Publica Reels no Instagram e vídeos no TikTok. |
 
-Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
+Efeitos sonoros: 15 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
 
 #### Login e proteção dos dados
 
@@ -59,6 +59,16 @@ Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx
 6. Reinicie o `iniciar.bat`. Em YouTube > Canal e em Redes Sociais, clique em **Vincular** e aceite na tela do Google/Meta/TikTok.
 
 Com o login ligado, a sessão protegida mora no motor local. No site da Vercel, clique em **Entrar pelo motor do PC**, entre na aba que abrir e volte: o site entra sozinho e passa a usar o motor já logado (cookie `SameSite=None` só em 127.0.0.1). Firefox, Safari, Brave e janela anônima bloqueiam esse cookie; nesses casos use `http://127.0.0.1:8000` direto.
+
+### Imagens, motions e efeitos sonoros pela fala (v0.6)
+
+Para vídeo de marketing (e qualquer vídeo com fala): ligue **Imagens e efeitos pela fala** no Auto-Editor ou no Estúdio YouTube, ou escolha o estilo **Marketing / Vendas** (o Automático detecta sozinho pela fala). O ClipForge transcreve com o faster-whisper, divide em frases e procura 16 temas (dinheiro, valores como `R$ 97` e `50%`, oferta, urgência, problema, solução, crescimento, tempo, garantia, clientes, digital, sucesso, aprendizado, negócio, presente e chamada para ação como "link na bio"). No segundo exato da palavra entram:
+
+- **imagem**: da sua biblioteca em `assets/broll` (pastas/nomes por tema, veja `assets/broll/README.md`), da busca grátis opcional (Openverse sem chave, ou Pexels com chave grátis em `CLIPFORGE_PEXELS_API_KEY`) ou um **cartão animado** gerado (ícone + palavra/valor no estilo HUD). Fotos em tela cheia com Ken Burns, vídeos b-roll, ou janela/cartão para o rosto continuar aparecendo;
+- **motion**: punch-in de zoom na ênfase e tremida curta em problema/urgência;
+- **efeito sonoro do tema**: 5 sons novos gerados localmente (`cash` caixa registradora, `tick` relógio, `alarm`, `notify` notificação, `sparkle`) além dos de antes.
+
+O resultado mostra a linha do tempo do que foi escolhido (tempo, frase, tema, origem da imagem e som). Tudo roda no PC; a internet só é usada se você ligar a busca.
 
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
@@ -106,6 +116,14 @@ Segurança e privacidade da voz clonada:
 - **Aviso ao terminar**: som e notificação do Windows quando um processamento acaba (desligue o som com `localStorage.setItem('clipforge.sound','off')`).
 - Os últimos cortes continuam na tela depois de recarregar a página.
 - `iniciar.bat` recompila a interface sozinho, então atualizações entram ao abrir.
+
+## Editar no próprio aparelho (celular ou PC, sem o motor)
+
+A tela **Ferramentas → No aparelho** faz cortes virais e legendas dentro do navegador, sem depender do PC ligado:
+- Escolha um vídeo da galeria, o estilo da legenda e o formato (9:16 centralizado, 9:16 com fundo desfocado ou original).
+- A fala é reconhecida pelo Whisper no próprio aparelho (WebGPU quando existe; senão WebAssembly). O modelo é baixado uma vez (40 a 250 MB) e fica guardado.
+- O vídeo é gerado com o codificador do próprio aparelho (WebCodecs) e fica em **Salvos neste aparelho**. **Salvar** abre o menu do celular para mandar para a galeria.
+- Funciona no Chrome (Android/PC) e no Safari do iPhone com iOS 17 ou mais novo. Melhor para vídeos de até ~15 minutos; vídeo longo ou link do YouTube continuam pelo PC.
 
 ## Usar pelo celular (Wi-Fi de casa)
 
@@ -164,6 +182,8 @@ ClipForge\
 ## Como cada pipeline funciona
 
 **Cortes:** yt-dlp → WAV 16 kHz → faster-whisper (`word_timestamps`, VAD) → frases → janelas de 15–90 s pontuadas por gancho nos 3 primeiros segundos, palavras de impacto, energia do áudio, ritmo de fala e ideia completa → seleção sem sobreposição → rastreamento de rosto (OpenCV) suavizado com mediana + zona morta + filtro exponencial → `sendcmd` move o `crop` → `ass` + `loudnorm` num único passe.
+
+**Diretor de Edição automático (Cortes):** depois do Whisper, `core/scene_planner.py` lê o texto e a energia da fala e monta um `timeline.json` com cenas variadas (gancho 0–4 s, lista/checklist no segundo em que cada item é falado, comparação, risco animado em "não faça/esqueça", números e termos-chave com ícone/B-roll e punch-in; o resto fica limpo). O card da galeria vira só o tema (cores, fontes, fundo, legenda, sons). Intensidade Sutil / Equilibrada / Dinâmica e lista de cenas editável em cada corte. Detalhes em [docs/TIMELINE.md](docs/TIMELINE.md).
 
 **Legendagem:** transcrição → blocos (palavras por bloco, máx. de caracteres, pausas e pontuação) → editor no navegador com preview em tempo real → `.ass` com `\kf` (karaokê), escala animada (pop) ou cor por palavra (destaque) → `ffmpeg -vf ass` com as fontes de `assets\fonts`.
 

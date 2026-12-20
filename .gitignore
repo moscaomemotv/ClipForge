@@ -23,3 +23,5 @@ frontend/intro/public/
 engines/clone/.venv/
 # instalador do Windows: pacote montado e .exe gerado
 installer/build/
+assets/broll/**/*
+!assets/broll/README.md

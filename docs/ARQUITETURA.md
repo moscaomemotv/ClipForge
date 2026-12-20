@@ -26,6 +26,12 @@ data/              mídia, saídas, brands.json, assets/ (logos, prints)   (fora
 4. Flash, barra de progresso, marca d'água da marca, legenda + gancho (ASS) e `loudnorm` no LUFS da marca.
 5. Um único encode final (h264_amf quando disponível).
 
+**Diretor de Edição (padrão nos Cortes):** com `director.intensity` = sutil/equilibrada/dinamica, o template vira só
+o tema visual (`core/theme.py`) e `core/scene_planner.py` lê a fala e gera o `timeline.json` (gancho, lista,
+comparação, risco, termo-chave). Aí o vídeo ocupa a tela toda, as camadas fixas do template saem, o Remotion
+desenha as cenas (`frontend/src/motion/director`) e o zoom/SFX vêm da timeline. Contrato e regras em
+[TIMELINE.md](TIMELINE.md).
+
 O preview usa as mesmas regras: `lib/templates.ts` espelha `effects.py` (tempos de zoom) e o `Player` do Remotion desenha as mesmas camadas.
 
 ## Onde entra cada fase do roteiro

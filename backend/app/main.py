@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 
 from . import accounts, auth, cloud, config, db, lan, worker
 from . import publish as _publish  # noqa: F401  (registra o job de publicacao)
-from .core import brands, ffmpeg, media, motion_engine, qc, sfx, subtitles, templates
+from .core import brands, ffmpeg, media, motion_engine, qc, scene_planner, sfx, subtitles, templates, theme
+from .core.transcribe import words_in_range
 from .modules import captions
 from .modules.autoedit import color as ae_color
 from .modules.autoedit import pipeline as ae_pipeline
@@ -372,7 +373,12 @@ class ClipsReq(BaseModel):
     template: str | None = None    # id de um template da pasta /templates
     motion: dict[str, Any] | None = None
     content: dict[str, Any] | None = None   # textos/imagens das camadas de motion graphics
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
+    director: dict[str, Any] | None = None   # {"intensity": sutil|equilibrada|dinamica|off, "scenes": [...]}
     model: str | None = None
 
 
@@ -397,13 +403,57 @@ class ClipRenderReq(BaseModel):
     motion: dict[str, Any] | None = None
     title: str | None = None       # texto do gancho quando o template usa "auto"
     content: dict[str, Any] | None = None
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
+    director: dict[str, Any] | None = None   # {"intensity": sutil|equilibrada|dinamica|off, "scenes": [...]}
 
 
 @app.post("/api/clips/render")
 def clip_render(req: ClipRenderReq) -> dict[str, Any]:
     _404(media.get_meta, req.media_id)
     return worker.submit("clip_render", req.model_dump())
+
+
+# ------------------------------------------------------------------ diretor de edicao
+
+class DirectorPlanReq(BaseModel):
+    media_id: str
+    start: float
+    end: float
+    template: str | None = None
+    style: dict[str, Any] | None = None
+    intensity: str = "equilibrada"
+    title: str = ""
+    scenes: list[dict[str, Any]] | None = None   # edicoes da interface (remover/trocar tipo)
+
+
+@app.get("/api/director/options")
+def director_options() -> dict[str, Any]:
+    return {"intensities": [{"id": "off", "name": "Desligada"}, {"id": "sutil", "name": "Sutil"},
+                            {"id": "equilibrada", "name": "Equilibrada"}, {"id": "dinamica", "name": "Dinâmica"}],
+            "types": [{"id": k, "name": v} for k, v in scene_planner.TYPE_NAMES.items()]}
+
+
+@app.post("/api/director/plan")
+def director_plan(req: DirectorPlanReq) -> dict[str, Any]:
+    """Planeja as cenas de um trecho sem renderizar (lista editavel antes do render)."""
+    _404(media.get_meta, req.media_id)
+    tr = captions.load_transcript(req.media_id)
+    if not tr:
+        raise HTTPException(409, "Transcreva o video primeiro (gere os cortes uma vez).")
+    if req.end - req.start < 1:
+        raise HTTPException(400, "O trecho precisa ter pelo menos 1 segundo.")
+    tpl = templates.get(req.template) if req.template else None
+    cap = {**((tpl or {}).get("caption") or {}), **{k: v for k, v in (req.style or {}).items() if v is not None}}
+    th = theme.from_template({**(tpl or {}), "caption": cap})
+    words = words_in_range(tr, req.start, req.end)
+    tl = scene_planner.plan(words, req.end - req.start, req.intensity, theme=th, title=req.title)
+    if req.scenes:
+        tl = scene_planner.apply_edits(tl, req.scenes, words)
+    return {"timeline": tl, "scenes": scene_planner.summary(tl)}
 
 
 # ------------------------------------------------------------------ auto-editor
@@ -422,12 +472,26 @@ def autoedit_run(req: AutoEditReq) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ area YouTube
 
+def broll_info() -> dict[str, Any]:
+    from .modules.autoedit import broll
+
+    items = broll.library()
+    return {"broll": {"topics": broll.topics_public(), "library": len(items),
+                      "library_videos": sum(1 for i in items if i["video"]),
+                      "folder": str(config.BROLL_DIR), "pexels": bool(config.PEXELS_API_KEY)}}
+
+
+@app.get("/api/broll")
+def broll_options() -> dict[str, Any]:
+    return broll_info()["broll"]
+
+
 @app.get("/api/youtube/options")
 def youtube_options(request: Request) -> dict[str, Any]:
     from .modules.voice import profiles as voice_profiles
 
     owner = auth.owner(request)
-    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(),
+    return {**yt_styles.public(), "sfx": sfx.list_sfx(), "music": yt.list_music(), **broll_info(),
             "tts_voices": voice_api.voice_options(owner),
             "tts_default": voice_profiles.get_settings(owner)["default_voice"]}
 
@@ -442,6 +506,7 @@ class YoutubeEditReq(BaseModel):
     sfx: dict[str, Any] = Field(default_factory=dict)          # enabled, density, volume
     music: dict[str, Any] = Field(default_factory=dict)        # enabled, file, volume, duck
     narration: dict[str, Any] = Field(default_factory=dict)    # enabled, text, voice, rate, at
+    broll: dict[str, Any] = Field(default_factory=dict)        # enabled, density, mode, online, sfx, motion
     thumbnail: dict[str, Any] = Field(default_factory=dict)    # enabled, texts, accent, font
     model: str | None = None
 

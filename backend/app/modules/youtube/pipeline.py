@@ -89,10 +89,15 @@ def plan_sfx(report: dict[str, Any], st: dict[str, Any], user: dict[str, Any]) -
             events.append({"t": max(0.0, t + OFFSETS.get(snd, 0.0)), "sound": snd, "vol": vol * vmul})
             last = t
 
-    add_series(report.get("zoom_times") or [], cfg.get("zoom") or [], max(density, 0.0), 2.5, 1.0)
-    add_series(report.get("cut_times") or [], cfg.get("cut") or [], density * 0.4, 7.0, 0.55)
-    events.sort(key=lambda e: e["t"])
-    return events[:MAX_SFX]
+    # sons escolhidos pela fala (b-roll): tem prioridade, e os genericos nao encostam neles
+    semantic = [{**e, "vol": e["vol"] * vol / 0.5} for e in (report.get("broll_sfx") or []) if e["sound"] in available]
+    busy = [e["t"] for e in semantic]
+    zoom_t = [t for t in report.get("zoom_times") or [] if all(abs(t - b) > 1.5 for b in busy)]
+    cut_t = [t for t in report.get("cut_times") or [] if all(abs(t - b) > 1.5 for b in busy)]
+    add_series(zoom_t, cfg.get("zoom") or [], max(density, 0.0), 2.5, 1.0)
+    add_series(cut_t, cfg.get("cut") or [], density * 0.4, 7.0, 0.55)
+    generic = sorted(events, key=lambda e: e["t"])[: max(0, MAX_SFX - len(semantic))]
+    return sorted(semantic + generic, key=lambda e: e["t"])
 
 
 def mix_audio(video: Path, out: Path, events: list[dict[str, Any]], music: Path | None, music_cfg: dict[str, Any],
@@ -211,10 +216,13 @@ def job_youtube_edit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     for k, v in (p.get("options") or {}).items():   # ajustes finos da interface
         if isinstance(v, dict):
             opts[k] = {**opts.get(k, {}), **v}
+    if p.get("broll"):                                # imagens/motions/sons pela fala
+        opts["broll"] = {**opts.get("broll", {}), **{k: v for k, v in p["broll"].items() if v is not None}}
     title = (p.get("title") or "").strip()
     if title and p.get("title_card", True):
         opts["title"] = {"text": title, "duration": 3.0}
-    base = ae.job_autoedit(_Scaled(ctx, 0.26, 0.8), {"media_id": media_id, "options": opts, "model": p.get("model")})
+    base = ae.job_autoedit(_Scaled(ctx, 0.26, 0.8), {"media_id": media_id, "options": opts, "model": p.get("model"),
+                                                 "external_sfx": True})
     report = base["report"]
     out_dir = media.output_dir("autoedit", ctx.job_id)
     edited = out_dir / Path(base["video"].split("?")[0]).name
@@ -259,6 +267,9 @@ def job_youtube_edit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
             thumbs = [{**g, "url": media.file_url(g.pop("path"))} for g in gen]
         except Exception as e:  # noqa: BLE001 - a thumb nao derruba o video
             notes.append(f"Thumbnail falhou: {e}")
+    if opts.get("broll", {}).get("enabled") and not report.get("broll"):
+        notes.append("B-roll pela fala: não encontrei temas na fala (dinheiro, oferta, prazo, cliente...) "
+                     "ou o vídeo não tem fala.")
     report.update(style=style_id, style_detected=detected, voice=voice_id, sfx=len(events),
                   music=music.name if music else None, narration=bool(nar))
     (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
