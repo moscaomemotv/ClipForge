@@ -62,6 +62,15 @@ def init_db() -> None:
                 UNIQUE (owner, platform, account_id)
             )"""
         )
+        # Chaves dos apps OAuth (Google/Meta/TikTok) cadastradas pela tela. secret = cifrado.
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS oauth_apps (
+                provider TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL,
+                secret TEXT NOT NULL,
+                updated_at REAL NOT NULL
+            )"""
+        )
         c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
         # Jobs que estavam rodando quando o app fechou nao vao terminar sozinhos.
         c.execute(

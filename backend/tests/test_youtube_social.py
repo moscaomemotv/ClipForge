@@ -183,3 +183,36 @@ def test_admin_role(monkeypatch):
         cl.cookies.set("cf_session", session("a1", auth._profile({**base, "email_confirmed_at": "x"})))
         r = cl.get("/api/admin/overview")
         assert r.status_code == 200 and any(u["role"] == "admin" for u in r.json()["users"])
+
+
+def test_oauth_app_keys_saved_encrypted_and_popup_connect(monkeypatch):
+    """Chaves do app cadastradas pela tela: secret cifrado, nunca devolvido, e o botao abre a autorizacao."""
+    from app import accounts
+    from app.main import app
+
+    db.init_db()
+    for k in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"):
+        monkeypatch.setattr(config, k, "")
+    c = TestClient(app)
+    h = {"Origin": "http://testserver"}
+    assert not next(a for a in c.get("/api/accounts/apps").json()["apps"] if a["id"] == "google")["configured"]
+    assert c.get("/accounts/connect/youtube", follow_redirects=False).status_code == 400
+    bad = c.put("/api/accounts/apps/google", json={"client_id": "abc123", "client_secret": "segredo-xyz"}, headers=h)
+    assert bad.status_code == 400
+    cid = "1234567890-abcdefghijklmnop.apps.googleusercontent.com"
+    r = c.put("/api/accounts/apps/google", json={"client_id": cid, "client_secret": "GOCSPX-segredo"}, headers=h)
+    assert r.status_code == 200 and r.json()["configured"]
+    row = db.fetchone("SELECT * FROM oauth_apps WHERE provider='google'")
+    assert "GOCSPX" not in row["secret"]
+    assert accounts.app_creds("google") == (cid, "GOCSPX-segredo")
+    listed = c.get("/api/accounts/apps").text
+    assert "GOCSPX" not in listed and cid not in listed
+    go = c.get("/accounts/connect/youtube?popup=1", follow_redirects=False)
+    assert go.status_code == 302 and go.headers["location"].startswith("https://accounts.google.com/")
+    assert "1234567890-abcdefghijklmnop" in go.headers["location"]
+    # volta cancelada na janelinha: pagina que avisa a aba e fecha
+    state = go.headers["location"].split("state=")[1].split("&")[0]
+    back = c.get(f"/accounts/callback/google?error=access_denied&state={state}")
+    assert back.status_code == 200 and "clipforge-contas" in back.text
+    assert c.delete("/api/accounts/apps/google", headers=h).status_code == 200
+    assert accounts.app_creds("google") == ("", "")
