@@ -32,6 +32,17 @@ export function setEngineBase(url: string) {
 }
 export const engine = (path: string) => (path.startsWith('/') ? engineBase() + path : path)
 
+/** Site publicado (Vercel, https) falando com o motor do PC: o login e o cookie do motor, que so vai
+ *  junto se o pedido usar credentials: 'include'. Vale para todo fetch que for para o motor. */
+export const remoteEngine = () => engineBase() !== ''
+if (typeof window !== 'undefined' && remoteEngine()) {
+  const nativeFetch = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    return url.startsWith(engineBase()) ? nativeFetch(input, { ...init, credentials: 'include' }) : nativeFetch(input, init)
+  }
+}
+
 /** O backend devolve caminhos relativos (/files/...); aqui viram absolutos para o motor local. */
 function absolutize<T>(data: T): T {
   if (typeof data === 'string') return (/^\/(files|api)\//.test(data) ? engine(data) : data) as T
@@ -52,7 +63,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(engine(url), {
     method,
     // o login e um cookie httpOnly do proprio motor: o JavaScript nunca ve token nenhum
-    credentials: 'same-origin',
+    credentials: remoteEngine() ? 'include' : 'same-origin',
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
@@ -161,7 +172,7 @@ export async function uploadVoiceSample(file: Blob, filename: string, fields: Re
   const fd = new FormData()
   fd.append('file', file, filename)
   for (const [k, v] of Object.entries(fields)) fd.append(k, v)
-  const res = await fetch(engine('/api/voice/profiles'), { method: 'POST', body: fd, credentials: 'same-origin' })
+  const res = await fetch(engine('/api/voice/profiles'), { method: 'POST', body: fd, credentials: remoteEngine() ? 'include' : 'same-origin' })
   if (res.status === 401) window.dispatchEvent(new Event(LOGIN_EVENT))
   if (!res.ok) {
     let msg = res.statusText
@@ -187,6 +198,7 @@ export function upload(file: File, onProgress: (p: number) => void): Promise<Med
     }
     xhr.onerror = () => reject(new Error('Falha de rede no upload'))
     xhr.open('POST', engine('/api/media/upload'))
+    xhr.withCredentials = remoteEngine()
     xhr.send(fd)
   })
 }

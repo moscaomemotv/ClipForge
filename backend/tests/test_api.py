@@ -87,3 +87,31 @@ def test_brands_assets_qc():
         st = {x["id"]: x["status"] for x in q["checks"]}
         assert st["res"] == "ok" and st["fps"] == "ok" and st["black"] == "fail" and "lufs" in st
         assert c.post("/api/qc", json={"video": "/files/../../etc/passwd"}).status_code == 404
+
+
+def test_cors_so_aceita_o_site_fixo_da_vercel():
+    import re
+    from app import config
+    rx = config.ALLOWED_ORIGIN_REGEX
+    assert re.fullmatch(rx, "https://clip-forge-rose.vercel.app")
+    assert re.fullmatch(rx, "https://clip-forge-git-main-marcelo-0a91.vercel.app")
+    assert not re.fullmatch(rx, "https://clip-forge-ladrao.vercel.app")
+    assert not re.fullmatch(rx, "https://clip-forge-rose.vercel.app.evil.com")
+
+
+def test_cookie_de_login_no_pc_vale_para_o_site_da_vercel():
+    from starlette.requests import Request
+    from starlette.responses import Response
+    from app import auth
+
+    def cookie(host):
+        req = Request({"type": "http", "scheme": "http", "server": (host, 8000), "path": "/",
+                       "headers": [(b"host", f"{host}:8000".encode())], "query_string": b""})
+        resp = Response()
+        auth._set_session_cookie(resp, req, "abc")
+        return resp.headers["set-cookie"].lower()
+
+    pc = cookie("127.0.0.1")
+    assert "samesite=none" in pc and "secure" in pc
+    rede = cookie("192.168.0.10")
+    assert "samesite=lax" in rede and "secure" not in rede

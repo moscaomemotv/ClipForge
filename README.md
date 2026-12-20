@@ -58,7 +58,7 @@ Efeitos sonoros: 10 sons próprios são gerados na 1ª execução em `assets/sfx
 5. **TikTok**: app no TikTok for Developers com Login Kit + Content Posting API, redirect `http://127.0.0.1:8000/accounts/callback/tiktok`. Sem a auditoria do TikTok, os posts saem como "Somente eu" (ou vão para a caixa de entrada do app como rascunho).
 6. Reinicie o `iniciar.bat`. Em YouTube > Canal e em Redes Sociais, clique em **Vincular** e aceite na tela do Google/Meta/TikTok.
 
-Com o login ligado, a versão da Vercel mostra um botão para abrir o ClipForge no PC, porque a sessão protegida mora no motor local.
+Com o login ligado, a sessão protegida mora no motor local. No site da Vercel, clique em **Entrar pelo motor do PC**, entre na aba que abrir e volte: o site entra sozinho e passa a usar o motor já logado (cookie `SameSite=None` só em 127.0.0.1). Firefox, Safari, Brave e janela anônima bloqueiam esse cookie; nesses casos use `http://127.0.0.1:8000` direto.
 
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
@@ -133,7 +133,7 @@ Configuração:
 1. **Supabase:** rode os arquivos de `supabase/migrations/` (em ordem) no SQL Editor.
 2. **Vercel:** importe o repositório e crie a variável `VITE_ENGINE_URL=http://127.0.0.1:8000`. Login e nuvem não usam variáveis da Vercel: ficam no `.env` do PC (veja acima).
 
-O motor aceita chamadas só do projeto `clip-forge` na Vercel (`https://clip-forge*.vercel.app`; ajuste com `CLIPFORGE_ALLOWED_ORIGINS` / `CLIPFORGE_ALLOWED_ORIGIN_REGEX`). No Chrome, na primeira vez, o site pede permissão para acessar a rede local: clique em Permitir.
+Endereço fixo: **https://clip-forge-rose.vercel.app** (cada merge no `main` publica sozinho nesse mesmo endereço). O motor aceita chamadas só desse site e dos previews do time `marcelo-0a91` ( ajuste com `CLIPFORGE_ALLOWED_ORIGINS` / `CLIPFORGE_ALLOWED_ORIGIN_REGEX`). No Chrome, na primeira vez, o site pede permissão para acessar a rede local: clique em Permitir.
 
 ## Desempenho em PC com GPU AMD
 
