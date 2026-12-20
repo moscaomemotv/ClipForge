@@ -21,6 +21,7 @@ log = logging.getLogger("clipforge.templates")
 REFRAMES = ("auto", "center", "fit", "split")
 ZOOM_MODES = ("none", "punch", "pulse", "push")
 HOOK_STYLES = ("box", "plain", "glow")
+LAYER_TYPES = ("darkGrid", "neonTitle", "neonIcons", "lineChart", "splitCompare", "numberedList", "scriptCard")
 
 DEFAULT_MOTION: dict[str, Any] = {
     "zoom": {"mode": "none", "intensity": 1.0, "interval": 3.0},
@@ -81,6 +82,26 @@ def normalize_motion(m: dict[str, Any] | None) -> dict[str, Any]:
     return m
 
 
+def normalize_layers(layers: Any) -> list[dict[str, Any]]:
+    """Camadas do motor de motion graphics (Remotion). Tipos desconhecidos sao descartados."""
+    return [dict(x) for x in (layers or []) if isinstance(x, dict) and x.get("type") in LAYER_TYPES][:12]
+
+
+def normalize_slot(slot: Any) -> dict[str, Any] | None:
+    """Retangulo onde o video entra (canvas 1080x1920). None = tela cheia."""
+    if not isinstance(slot, dict):
+        return None
+    try:
+        x, y = _num(slot.get("x"), 0, 1078, 0), _num(slot.get("y"), 0, 1918, 0)
+        w, h = _num(slot.get("w"), 80, 1080 - x, 1080), _num(slot.get("h"), 80, 1920 - y, 1920)
+    except Exception:  # noqa: BLE001
+        return None
+    out = {"x": int(x), "y": int(y), "w": int(w), "h": int(h), "radius": int(_num(slot.get("radius"), 0, 200, 0))}
+    if isinstance(slot.get("border"), str) and _HEX.match(slot["border"]):
+        out["border"] = slot["border"]
+    return out
+
+
 def normalize(t: dict[str, Any], fallback_id: str = "") -> dict[str, Any]:
     tid = re.sub(r"[^a-z0-9-]+", "-", str(t.get("id") or fallback_id).lower()).strip("-") or "template"
     caption = {k: v for k, v in (t.get("caption") or {}).items() if k in DEFAULT_STYLE or k == "glow"}
@@ -94,6 +115,8 @@ def normalize(t: dict[str, Any], fallback_id: str = "") -> dict[str, Any]:
         "reframe": t.get("reframe") if t.get("reframe") in REFRAMES else "auto",
         "caption": {**DEFAULT_STYLE, "glow": 0, **caption, "preset": f"tpl:{tid}"},
         "motion": normalize_motion(t.get("motion")),
+        "layers": normalize_layers(t.get("layers")),
+        "slot": normalize_slot((t.get("layout") or {}).get("video")),
         "sample": str(t.get("sample") or ""),
         "reference": t.get("reference") or None,
     }
@@ -124,11 +147,13 @@ def resolve(template_id: str | None, caption: dict[str, Any] | None = None,
     """Template salvo + ajustes feitos na interface -> configuracao final de render."""
     base = get(template_id) if template_id else None
     if base is None:
-        return {"caption": caption, "motion": normalize_motion(motion), "reframe": reframe or "auto"}
+        return {"caption": caption, "motion": normalize_motion(motion), "reframe": reframe or "auto",
+                "layers": [], "slot": None}
     cap = {**base["caption"], **{k: v for k, v in (caption or {}).items() if v is not None}}
     cap["preset"] = base["caption"]["preset"]
     return {"caption": cap, "motion": normalize_motion(deep_merge(base["motion"], motion)),
-            "reframe": reframe if reframe in REFRAMES else base["reframe"]}
+            "reframe": reframe if reframe in REFRAMES else base["reframe"],
+            "layers": base["layers"], "slot": base["slot"]}
 
 
 def save(t: dict[str, Any]) -> dict[str, Any]:
@@ -136,6 +161,10 @@ def save(t: dict[str, Any]) -> dict[str, Any]:
     norm = normalize(t)
     data = {k: norm[k] for k in ("id", "name", "category", "description", "tags", "accent", "reframe", "motion")}
     data["caption"] = {k: v for k, v in norm["caption"].items() if k != "preset"}
+    if norm["layers"]:
+        data["layers"] = norm["layers"]
+    if norm["slot"]:
+        data["layout"] = {"video": norm["slot"]}
     if norm["sample"]:
         data["sample"] = norm["sample"]
     if norm["reference"]:

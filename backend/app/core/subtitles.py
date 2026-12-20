@@ -50,7 +50,7 @@ PRESETS: dict[str, dict[str, Any]] = {
                 "max_chars": 34, "margin_v": 14},
 }
 
-FONT_FILES = ["Montserrat", "Montserrat ExtraBold", "Montserrat Black", "Anton", "Bebas Neue", "Poppins"]
+FONT_FILES = ["Montserrat", "Montserrat ExtraBold", "Montserrat Black", "Anton", "Bebas Neue", "Poppins", "Instrument Serif"]
 
 
 def resolve_style(style: dict[str, Any] | None) -> dict[str, Any]:

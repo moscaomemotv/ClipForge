@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
-from ...core import ffmpeg, media, subtitles, templates
+from ...core import brands, ffmpeg, media, motion_engine, subtitles, templates
 from ...core.download import download
 from ...core.transcribe import words_in_range
 from ...worker import JobContext, register
@@ -15,20 +16,43 @@ from . import effects, highlights, reframe
 OUT_W, OUT_H = 1080, 1920
 
 
+def _even(v: float) -> int:
+    return max(2, int(v) // 2 * 2)
+
+
 def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], start: float, end: float,
                 out: Path, style: dict[str, Any] | None, mode: str = "auto", captions: bool = True,
-                on_progress=None, motion: dict[str, Any] | None = None, title: str = "") -> dict[str, Any]:
-    """Corta, enquadra em 9:16, aplica os motions do template, legenda e normaliza o audio."""
+                on_progress=None, motion: dict[str, Any] | None = None, title: str = "",
+                graphics: dict[str, Any] | None = None, brand: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Corta, enquadra, aplica motions/camadas do template, legenda, marca d'agua e normaliza o audio.
+
+    graphics = {"layers": [...], "slot": {x,y,w,h,radius} | None, "content": {...}}
+    Com slot, o video entra so naquele retangulo e a camada do Remotion (com o "buraco") vai por cima.
+    """
     work = out.parent
     dur = max(0.5, end - start)
     sw, sh = info["width"], info["height"]
     prog = on_progress or (lambda *_: None)
-    vertical = sw / sh <= 9 / 16 + 0.02
-    used_mode = "fit" if vertical else mode
+    warnings: list[str] = []
+    layers = (graphics or {}).get("layers") or []
+    slot = (graphics or {}).get("slot") if layers else None
+    if slot:
+        vw, vh = _even(slot["w"]), _even(slot["h"])
+        sx, sy = _even(slot["x"]), _even(slot["y"])
+    else:
+        vw, vh, sx, sy = OUT_W, OUT_H, 0, 0
+    aspect = vw / vh
+    vertical = sw / sh <= aspect + 0.02
+    used_mode = mode
+    if vertical:
+        used_mode = "fit" if not slot else "center"
+    elif mode == "split" and slot:
+        used_mode = "center"
     chains: list[str] = []
     coverage = None
+    track_share = 0.3 if layers else 0.4
 
-    if not vertical and mode == "split":
+    if used_mode == "split":
         # podcast: lado esquerdo em cima, lado direito embaixo (2 paineis 1080x960)
         cw = int(min(sw / 2, sh * 9 / 8)) // 2 * 2
         ch = int(cw * 8 / 9) // 2 * 2
@@ -39,46 +63,78 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
         chains.append(f"[0:v]split[sl][sr];[sl]crop={cw}:{ch}:{xl}:{y},scale={OUT_W}:{half}:flags=lanczos[st];"
                       f"[sr]crop={cw}:{ch}:{xr}:{y},scale={OUT_W}:{half}:flags=lanczos[sb];"
                       f"[st][sb]vstack,drawbox=x=0:y={half - 3}:w=iw:h=6:color=black@0.9:t=fill,setsar=1[vbase]")
-    elif not vertical and mode in ("auto", "center"):
-        crop_w = int(sh * 9 / 16) // 2 * 2
+    elif used_mode in ("auto", "center"):
+        if sw / sh >= aspect:
+            crop_w, crop_h, cy = _even(sh * aspect), sh, 0
+        else:   # slot mais "largo" que a fonte: corta altura, puxando para cima (rostos)
+            crop_w, crop_h = sw, _even(sw / aspect)
+            cy = _even((sh - crop_h) * 0.3)
         cmd_file = work / f"{out.stem}.cmd"
-        if mode == "auto":
-            samples, _, _ = reframe.track_centers(src, start, end, on_progress=lambda p: prog(0.4 * p))
+        import numpy as np
+        times, centers = np.array([0.0]), np.array([0.5])
+        if used_mode == "auto" and crop_w < sw:
+            samples, _, _ = reframe.track_centers(src, start, end, on_progress=lambda p: prog(track_share * p))
             times, centers, coverage = reframe.smooth_track(samples, dur)
             if coverage < 0.15:      # quase nenhum rosto: centraliza
                 used_mode = "center"
                 times, centers = times[:1], centers[:1] * 0 + 0.5
-        else:
-            import numpy as np
-            times, centers = np.array([0.0]), np.array([0.5])
         cmd_file.write_text(reframe.sendcmd_script(times, centers, sw, crop_w), encoding="utf-8")
         x0 = reframe.initial_x(centers, sw, crop_w)
         chains.append(f"[0:v]sendcmd=f='{ffmpeg.filter_path(cmd_file, work)}',"
-                      f"crop={crop_w}:{sh}:{x0}:0,scale={OUT_W}:{OUT_H}:flags=lanczos,setsar=1[vbase]")
+                      f"crop={crop_w}:{crop_h}:{x0}:{cy},scale={vw}:{vh}:flags=lanczos,setsar=1[vbase]")
     else:
         # "fit": video inteiro no meio, fundo desfocado (ou 9:16 nativo redimensionado)
         chains.append(
-            f"[0:v]split[a][b];[a]scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,"
-            f"crop={OUT_W}:{OUT_H},boxblur=30:3,eq=brightness=-0.08[bg];"
-            f"[b]scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=decrease[fg];"
+            f"[0:v]split[a][b];[a]scale={vw}:{vh}:force_original_aspect_ratio=increase,"
+            f"crop={vw}:{vh},boxblur=30:3,eq=brightness=-0.08[bg];"
+            f"[b]scale={vw}:{vh}:force_original_aspect_ratio=decrease[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[vbase]")
 
     last = "vbase"
     words = words_in_range(transcript, start, end)
     mo = templates.normalize_motion(motion) if motion else None
+    fps = min(float(info.get("fps") or 30) or 30, 60)
+    zev = effects.zoom_events(words, dur, mo["zoom"]) if mo else []
+    if zev:   # zoom so no video (dentro do slot, quando houver)
+        chains.append(f"[{last}]{effects.zoom_filter(zev, vw, vh, fps)}[vz]")
+        last = "vz"
+
+    inputs: list[Any] = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src]
+    if slot:
+        chains.append(f"[{last}]pad={OUT_W}:{OUT_H}:{sx}:{sy}:black[vslot]")
+        last = "vslot"
+    if layers:
+        try:
+            pattern, ofps = motion_engine.render_overlay(
+                {"layers": layers, "slot": slot, "words": words, "duration": dur, "title": title,
+                 "content": (graphics or {}).get("content") or {}},
+                work / f"{out.stem}_motion", lambda p: prog(track_share + 0.25 * p))
+            inputs += ["-framerate", f"{ofps:g}", "-i", pattern.relative_to(work).as_posix()]
+            chains.append(f"[{last}][1:v]overlay=0:0:eof_action=pass:format=auto[vov]")
+            last = "vov"
+        except motion_engine.MotionUnavailable as e:
+            warnings.append(str(e))
     if mo:
-        fps = float(info.get("fps") or 30) or 30
-        fps = min(fps, 60)
-        zev = effects.zoom_events(words, dur, mo["zoom"])
-        fx = [f for f in (effects.zoom_filter(zev, OUT_W, OUT_H, fps),
-                          effects.flash_filter(zev, dur, mo["transition"], mo["zoom"]["interval"])) if f]
-        if fx:
-            chains.append(f"[{last}]{','.join(fx)}[vfx]")
+        fl = effects.flash_filter(zev, dur, mo["transition"], mo["zoom"]["interval"])
+        if fl:
+            chains.append(f"[{last}]{fl}[vfx]")
             last = "vfx"
         pb = effects.progress_chain(last, "vpb", dur, mo["progress_bar"], OUT_W, OUT_H, fps)
         if pb:
             chains.extend(pb)
             last = "vpb"
+    logo = brands.logo_path(brand)
+    if logo:
+        idx = inputs.count("-i")
+        inputs += ["-i", logo]
+        lw = _even(OUT_W * brand["logo_size"] / 100)
+        m = 40
+        pos = {"top-left": (f"{m}", f"{m + 60}"), "top-right": (f"W-w-{m}", f"{m + 60}"),
+               "bottom-left": (f"{m}", f"H-h-{m + 80}"), "bottom-right": (f"W-w-{m}", f"H-h-{m + 80}")}[brand["logo_position"]]
+        chains.append(f"[{idx}:v]scale={lw}:-1,format=rgba,colorchannelmixer=aa={brand['logo_opacity']:.2f}[logo]")
+        chains.append(f"[{last}][logo]overlay={pos[0]}:{pos[1]}[vlogo]")
+        last = "vlogo"
+
     hook_styles, hook_events = (effects.hook_ass(mo["hook"], effects.hook_text(mo["hook"], title), OUT_W, OUT_H)
                                 if mo else ([], []))
     if captions or hook_events:
@@ -92,19 +148,23 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
             (work / f"{out.stem}.srt").write_text(subtitles.to_srt(blocks, st["uppercase"]), encoding="utf-8")
 
     a_map: list[str] = []
+    lufs = float(brand["lufs"]) if brand else -14.0
     if info.get("has_audio"):
-        chains.append("[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+        chains.append(f"[0:a]loudnorm=I={lufs:g}:TP=-1.5:LRA=11,aresample=48000[aout]")
         a_map = ["-map", "[aout]"]
     script = work / f"{out.stem}.filter"
     script.write_text(";\n".join(chains), encoding="utf-8")
-    cmd = ffmpeg.ffmpeg_cmd("-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src,
-                            *ffmpeg.filter_script_args(script.name), "-map", f"[{last}]", *a_map,
-                            *ffmpeg.encode_args("high"), out.name)
-    ffmpeg.run_with_progress(cmd, dur, lambda p: prog(0.4 + 0.6 * p), cwd=work)
+    cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), "-map", f"[{last}]", *a_map,
+                            "-t", f"{dur:.3f}", *ffmpeg.encode_args("high"), out.name)
+    base = track_share + (0.25 if layers else 0)
+    ffmpeg.run_with_progress(cmd, dur, lambda p: prog(base + (1 - base) * p), cwd=work)
+    if layers:
+        shutil.rmtree(work / f"{out.stem}_motion", ignore_errors=True)
     thumb = ffmpeg.thumbnail(out, work / f"{out.stem}.jpg", at=min(1.5, dur / 2), width=360)
     return {"video": media.file_url(out), "thumb": media.file_url(thumb) if thumb else None,
             "srt": media.file_url(work / f"{out.stem}.srt") if captions else None,
-            "mode": used_mode, "face_coverage": round(coverage, 2) if coverage is not None else None}
+            "mode": used_mode, "face_coverage": round(coverage, 2) if coverage is not None else None,
+            "warnings": warnings}
 
 
 def _get_media(ctx: JobContext, p: dict[str, Any], start: float, end: float) -> str:
@@ -123,8 +183,13 @@ def _get_media(ctx: JobContext, p: dict[str, Any], start: float, end: float) -> 
 def _render_cfg(p: dict[str, Any]) -> dict[str, Any]:
     """Template escolhido + ajustes da UI. Sem template: so o estilo de legenda (compativel com o antigo)."""
     if p.get("template"):
-        return templates.resolve(p["template"], p.get("style"), p.get("motion"), p.get("reframe"))
-    return {"caption": p.get("style"), "motion": p.get("motion"), "reframe": p.get("reframe", "auto")}
+        cfg = templates.resolve(p["template"], p.get("style"), p.get("motion"), p.get("reframe"))
+    else:
+        cfg = {"caption": p.get("style"), "motion": p.get("motion"), "reframe": p.get("reframe", "auto"),
+               "layers": [], "slot": None}
+    cfg["graphics"] = {"layers": cfg.get("layers") or [], "slot": cfg.get("slot"), "content": p.get("content") or {}}
+    cfg["brand"] = brands.get(p.get("brand_id"))
+    return cfg
 
 
 @register("clips")
@@ -158,7 +223,8 @@ def job_clips(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         sub = ctx.sub(lo, hi, f"Renderizando corte {i}/{len(found)}...")
         end = min(h["end"], meta["duration"])
         r = render_clip(src, meta, tr, h["start"], end, out_dir / f"corte_{i:02d}.mp4", cfg["caption"],
-                        cfg["reframe"], bool(p.get("captions", True)), sub, cfg["motion"], h.get("title", ""))
+                        cfg["reframe"], bool(p.get("captions", True)), sub, cfg["motion"], h.get("title", ""),
+                        cfg["graphics"], cfg["brand"])
         clips.append({**h, "end": end, **r, "index": i})
     (out_dir / "clips.json").write_text(json.dumps(clips, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"media_id": media_id, "clips": clips}
@@ -177,5 +243,6 @@ def job_clip_render(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     cfg = _render_cfg(p)
     r = render_clip(media.source_path(media_id), meta, tr, start, end, out_dir / "corte_editado.mp4",
                     cfg["caption"], cfg["reframe"], bool(p.get("captions", True)),
-                    ctx.sub(0.2, 1.0, "Renderizando corte..."), cfg["motion"], p.get("title") or "")
+                    ctx.sub(0.2, 1.0, "Renderizando corte..."), cfg["motion"], p.get("title") or "",
+                    cfg["graphics"], cfg["brand"])
     return {"media_id": media_id, "start": start, "end": end, **r}

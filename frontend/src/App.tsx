@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Captions, Cloud, LayoutDashboard, ListChecks, Scissors, Wand } from 'lucide-react'
+import { BadgeCheck, Captions, Cloud, LayoutDashboard, ListChecks, Scissors, Wand } from 'lucide-react'
 import { api, engineBase, setEngineBase, type Presets } from './lib/api'
 import { CloudPage } from './pages/CloudPage'
 import { QueuePage } from './pages/QueuePage'
@@ -8,14 +8,16 @@ import { Dashboard } from './pages/Dashboard'
 import { CaptionsPage } from './pages/CaptionsPage'
 import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
+import { BrandsPage } from './pages/BrandsPage'
 
-export type Page = 'home' | 'clips' | 'captions' | 'autoedit' | 'queue' | 'cloud'
+export type Page = 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
 
 const NAV: { id: Page; label: string; icon: any }[] = [
   { id: 'home', label: 'Painel', icon: LayoutDashboard },
   { id: 'clips', label: 'Cortes', icon: Scissors },
   { id: 'captions', label: 'Legendas', icon: Captions },
   { id: 'autoedit', label: 'Auto-Editor', icon: Wand },
+  { id: 'brands', label: 'Marcas', icon: BadgeCheck },
   { id: 'queue', label: 'Fila', icon: ListChecks },
   { id: 'cloud', label: 'Nuvem', icon: Cloud },
 ]
@@ -79,7 +81,7 @@ export default function App() {
             <span className="hidden lg:inline">{n.label}</span>
           </button>
         ))}
-        <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.3 · motor local</div>
+        <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.4 · motor local</div>
       </aside>
       <main className="min-w-0 flex-1 p-3 pb-24 md:p-4 md:pb-4 md:pl-0">
         <header className="mb-5 flex items-end justify-between">
@@ -94,6 +96,7 @@ export default function App() {
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
+        {page === 'brands' && <BrandsPage />}
         {page === 'queue' && <QueuePage go={setPage} />}
         {page === 'cloud' && <CloudPage />}
       </main>

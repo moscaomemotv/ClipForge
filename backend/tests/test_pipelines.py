@@ -136,6 +136,35 @@ def test_clip_templates(horizontal, tid):
     assert res["mode"] == templates.get(tid)["reframe"] or res["mode"] == "center"
 
 
+@pytest.mark.parametrize("tid", ["dark-grid-neon", "split-duplo-lista", "grafico-metas", "roteiro-wireframe"])
+def test_clip_motion_templates(horizontal, tid, tmp_path):
+    """Templates com camadas do Remotion (pula se o motor/Chrome nao estiver disponivel)."""
+    from app.core import brands, motion_engine, templates
+
+    if not motion_engine.available() or not (os.getenv("CLIPFORGE_CHROME") or os.getenv("CLIPFORGE_TEST_MOTION")):
+        pytest.skip("motor de motion graphics indisponivel neste ambiente")
+    t = templates.get(tid)
+    assert t["layers"]
+    from app import config
+
+    logo = config.DATA_DIR / "assets"
+    logo.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=200x80", "-frames:v", "1",
+                    str(logo / "logo.png")], check=True)
+    b = brands.save({"name": "Teste", "logo": "/files/assets/logo.png", "lufs": -16})
+    res = clips.job_clip_render(Ctx("m-" + tid), {"media_id": horizontal["id"], "start": 3, "end": 7, "template": tid,
+                                                   "title": "Como o cerebro aprende", "brand_id": b["id"],
+                                                   "content": {"list": ["Primeiro passo", "Segredo simples", "Nunca faca"]}})
+    out = _out(res["video"])
+    info = ffmpeg.probe(out)
+    assert (info["width"], info["height"]) == (1080, 1920) and abs(info["duration"] - 4) < 0.5
+    assert not res["warnings"]
+    assert "[logo]" in (out.parent / "corte_editado.filter").read_text(encoding="utf-8")
+    frame = TMP / f"{tid}.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "2", "-i", str(out), "-frames:v", "1", str(frame)], check=True)
+    assert frame.stat().st_size > 1000
+
+
 def test_template_effects_and_save(tmp_path, monkeypatch):
     from app import config
     from app.core import templates

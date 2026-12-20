@@ -1,4 +1,5 @@
 import { engine, type Style } from './api'
+import type { Layer, MotionContent, Slot } from '../motion/types'
 
 export type Reframe = 'auto' | 'center' | 'fit' | 'split'
 export type ZoomMode = 'none' | 'punch' | 'pulse' | 'push'
@@ -16,10 +17,14 @@ export type Motion = {
 export type Template = {
   id: string; name: string; category: string; description: string; tags: string[]; accent: string
   reframe: Reframe; caption: Style; motion: Motion; sample?: string; reference?: unknown
+  layers: Layer[]; slot: Slot | null
 }
 
 /** O que a pagina guarda: template escolhido + ajustes por cima dele. */
-export type TemplateChoice = { id: string; caption: Style; motion: Motion; reframe: Reframe }
+export type TemplateChoice = {
+  id: string; caption: Style; motion: Motion; reframe: Reframe
+  content?: MotionContent; brand_id?: string | null
+}
 
 export const DEFAULT_MOTION: Motion = {
   zoom: { mode: 'none', intensity: 1, interval: 3 },
@@ -29,7 +34,7 @@ export const DEFAULT_MOTION: Motion = {
     font: 'Montserrat Black', size: 60, position_v: 10, uppercase: true },
 }
 
-export const FONTS = ['Montserrat', 'Montserrat ExtraBold', 'Montserrat Black', 'Anton', 'Bebas Neue', 'Poppins']
+export const FONTS = ['Montserrat', 'Montserrat ExtraBold', 'Montserrat Black', 'Anton', 'Bebas Neue', 'Poppins', 'Instrument Serif']
 
 const DEFAULT_CAPTION: Style = {
   font: 'Montserrat', size: 78, bold: true, uppercase: true, primary: '#FFFFFF', highlight: '#FFE600',
@@ -51,6 +56,7 @@ export function normalizeTemplate(t: any): Template {
       progress_bar: { ...DEFAULT_MOTION.progress_bar, ...m.progress_bar }, hook: { ...DEFAULT_MOTION.hook, ...m.hook },
     },
     sample: t.sample || undefined, reference: t.reference,
+    layers: Array.isArray(t.layers) ? t.layers : [], slot: t.slot ?? t.layout?.video ?? null,
   }
 }
 
@@ -66,12 +72,45 @@ export async function loadTemplates(): Promise<Template[]> {
   return BUNDLED_TEMPLATES
 }
 
-export const choiceFrom = (t: Template): TemplateChoice =>
-  ({ id: t.id, caption: structuredClone(t.caption), motion: structuredClone(t.motion), reframe: t.reframe })
+export const choiceFrom = (t: Template, keep?: TemplateChoice | null): TemplateChoice =>
+  ({ id: t.id, caption: structuredClone(t.caption), motion: structuredClone(t.motion), reframe: t.reframe,
+    content: keep?.content ?? {}, brand_id: keep?.brand_id ?? null })
 
 /** Campos para mandar ao backend junto do pedido de corte. */
 export const choicePayload = (c: TemplateChoice) =>
-  ({ template: c.id, style: c.caption, motion: c.motion, reframe: c.reframe })
+  ({ template: c.id, style: c.caption, motion: c.motion, reframe: c.reframe, content: c.content ?? {}, brand_id: c.brand_id || undefined })
+
+// ------------------------------------------------------------------ perfis de marca
+
+export type Brand = {
+  id: string; name: string; primary: string; highlight: string; accent: string; font: string
+  logo: string | null; logo_position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  logo_opacity: number; logo_size: number; lufs: number; handle: string
+}
+
+export const brandsApi = {
+  list: () => fetch(engine('/api/brands')).then((r) => (r.ok ? r.json() : [])) as Promise<Brand[]>,
+  save: (b: Partial<Brand>) => fetch(engine('/api/brands'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json()) as Promise<Brand>,
+  remove: (id: string) => fetch(engine(`/api/brands/${id}`), { method: 'DELETE' }),
+}
+
+export async function uploadImage(file: File): Promise<string> {
+  const fd = new FormData()
+  fd.append('file', file)
+  const r = await fetch(engine('/api/assets/upload'), { method: 'POST', body: fd })
+  if (!r.ok) throw new Error((await r.json()).detail ?? 'falhou')
+  return (await r.json()).url as string
+}
+
+/** Aplica cores/fonte da marca no template escolhido (1 clique). */
+export function applyBrand(c: TemplateChoice, b: Brand): TemplateChoice {
+  return {
+    ...c, brand_id: b.id,
+    caption: { ...c.caption, primary: b.primary, highlight: b.highlight, font: b.font },
+    motion: { ...c.motion, progress_bar: { ...c.motion.progress_bar, color: b.highlight },
+      hook: { ...c.motion.hook, bg: c.motion.hook.style === 'plain' ? c.motion.hook.bg : b.highlight, font: b.font } },
+  }
+}
 
 export const saveTemplate = (t: Partial<Template> & { id: string; name: string }) =>
   fetch(engine('/api/templates'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) })

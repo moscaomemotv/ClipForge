@@ -51,6 +51,31 @@ mesmo com o motor desligado (só o render precisa dele).
 }
 ```
 
+### Camadas de motion graphics (Remotion)
+
+Templates podem ter `layers` (animações em React renderizadas pelo Remotion como camada transparente) e
+`layout.video` (o retângulo onde o vídeo do apresentador entra; sem isso o vídeo ocupa a tela toda).
+Coordenadas no canvas 1080x1920. O Remotion desenha o fundo com um "buraco" arredondado no slot e o
+FFmpeg põe o vídeo por baixo.
+
+```jsonc
+"layout": { "video": { "x": 60, "y": 1030, "w": 960, "h": 800, "radius": 48, "border": "#8B5CF6" } },
+"layers": [
+  { "type": "darkGrid", "grid": "#7C3AED", "gridOpacity": 0.16, "cell": 60 },
+  { "type": "neonTitle", "text": "auto", "y": 140, "size": 78, "serifWords": 2, "glow": "#8B5CF6" },
+  { "type": "neonIcons", "icons": ["brain", "cycle", "arrow", "bolt"], "y": 450, "size": 300, "every": 2.8 },
+  { "type": "lineChart", "y": 90, "h": 880, "goal": 0.8, "blocks": [{ "label": "Com o método", "color": "#34D399", "points": [0.1, 0.5, 0.9] }] },
+  { "type": "splitCompare", "y": 0, "h": 960, "items": [{ "label": "Antes", "stat": "1.2K", "sub": "views" }, { "label": "Depois", "stat": "487K", "sub": "views" }] },
+  { "type": "numberedList", "x": 30, "y": 1050, "items": "auto", "count": 3 },
+  { "type": "scriptCard", "x": 90, "y": 150, "w": 900, "h": 640, "lines": 8 }
+]
+```
+
+Ícones disponíveis: `brain`, `cycle` (infinito com 1 a 4), `arrow`, `bolt`, `target`, `check`, `star`, `money`, `eye`, `rocket`.
+Os componentes ficam em `frontend/src/motion/layers/`; para um tipo novo, crie o componente, registre em
+`Overlay.tsx` e adicione o nome em `LAYER_TYPES` (`backend/app/core/templates.py`).
+Título, lista e números/prints de cada corte são editados na aba **Conteúdo** da galeria.
+
 Valores fora do intervalo são corrigidos ao carregar (por exemplo intensidade do zoom fica entre 0 e 2).
 
 ## Clonar o estilo de um vídeo de referência

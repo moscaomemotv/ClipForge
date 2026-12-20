@@ -1,0 +1,29 @@
+{
+  "id": "split-duplo-lista",
+  "name": "Split Duplo + Lista",
+  "category": "Motion",
+  "description": "Em cima, dois prints lado a lado com números grandes (views/resultados). Embaixo, o apresentador com a lista 1, 2, 3 entrando na hora em que é falada.",
+  "tags": ["comparação", "números", "lista"],
+  "accent": "#22D3EE",
+  "reframe": "auto",
+  "layout": {"video": {"x": 0, "y": 960, "w": 1080, "h": 960, "radius": 0}},
+  "layers": [
+    {"type": "splitCompare", "y": 0, "h": 960, "start": 0.2, "items": [
+      {"label": "Vídeo comum", "stat": "1.2K", "sub": "views", "color": "#94A3B8"},
+      {"label": "Com o método", "stat": "487K", "sub": "views", "color": "#22D3EE"}]},
+    {"type": "numberedList", "x": 30, "y": 1050, "w": 680, "items": "auto", "count": 3, "size": 46, "accent": "#22D3EE"}
+  ],
+  "caption": {
+    "font": "Montserrat Black", "size": 64, "bold": true, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#22D3EE", "outline_color": "#000000", "outline": 6, "shadow": 3,
+    "box": false, "position": "bottom", "margin_v": 22, "margin_h": 7,
+    "animation": "highlight", "words_per_block": 3, "max_chars": 20, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "punch", "intensity": 0.5, "interval": 3.5},
+    "transition": {"type": "none", "intensity": 0.0},
+    "progress_bar": {"enabled": true, "color": "#22D3EE", "height": 8, "position": "top"},
+    "hook": {"enabled": false, "text": "auto", "duration": 3.0, "style": "box", "bg": "#22D3EE",
+             "color": "#000000", "font": "Montserrat Black", "size": 56, "position_v": 9, "uppercase": true}
+  }
+}

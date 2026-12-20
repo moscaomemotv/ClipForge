@@ -7,6 +7,7 @@
 @font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf"); }
 @font-face { font-family: "Bebas Neue"; src: url("/fonts/BebasNeue-Regular.ttf"); }
 @font-face { font-family: "Poppins"; font-weight: 700; src: url("/fonts/Poppins-Bold.ttf"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; src: url("/fonts/InstrumentSerif-Italic.ttf"); }
 @font-face { font-family: "Poppins"; font-weight: 600; src: url("/fonts/Poppins-SemiBold.ttf"); }
 
 @theme {

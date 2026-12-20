@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Heart, LayoutTemplate, MessageCircle, Pause, Play, RotateCcw, Save, Send, Sparkles } from 'lucide-react'
+import { Check, Copy, Heart, ImagePlus, LayoutTemplate, MessageCircle, Pause, Play, RotateCcw, Save, Send, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { Player, type PlayerRef } from '@remotion/player'
+import { Overlay } from '../motion/Overlay'
+import { FPS, H as CH, W as CW, type MotionContent } from '../motion/types'
+import { engine } from '../lib/api'
 import { CaptionText, hexA } from './Captions'
 import { Field, Range, Toggle } from './ui'
 import {
-  BUNDLED_TEMPLATES, FONTS, SAMPLE_HOOK, buildBlocks, choiceFrom, flashAt, loadTemplates, sampleWords, saveTemplate,
-  zoomAt, zoomEvents, type Motion, type Reframe, type Template, type TemplateChoice,
+  BUNDLED_TEMPLATES, FONTS, SAMPLE_HOOK, applyBrand, brandsApi, buildBlocks, choiceFrom, flashAt, loadTemplates, sampleWords,
+  saveTemplate, uploadImage, zoomAt, zoomEvents, type Brand, type Motion, type Reframe, type Template, type TemplateChoice,
 } from '../lib/templates'
 
 /**
@@ -17,8 +21,9 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
 }) {
   const [list, setList] = useState<Template[]>(BUNDLED_TEMPLATES)
   const [cat, setCat] = useState<string>('Todos')
-  const [tab, setTab] = useState<'legenda' | 'motion' | 'gancho' | 'enquadramento'>('legenda')
-  useEffect(() => { loadTemplates().then(setList) }, [])
+  const [tab, setTab] = useState<'legenda' | 'motion' | 'gancho' | 'conteúdo' | 'enquadramento'>('legenda')
+  const [brands, setBrands] = useState<Brand[]>([])
+  useEffect(() => { loadTemplates().then(setList); brandsApi.list().then(setBrands).catch(() => {}) }, [])
   const current = list.find((t) => t.id === value?.id) ?? null
   // primeira vez (ou template apagado): escolhe o primeiro da lista
   useEffect(() => {
@@ -32,7 +37,11 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
   const setCap = (k: string, v: any) => onChange({ ...value, caption: { ...value.caption, [k]: v } })
   const setMo = <K extends keyof Motion>(k: K, patch: Partial<Motion[K]>) =>
     onChange({ ...value, motion: { ...value.motion, [k]: { ...value.motion[k], ...patch } } })
-  const edited = current && !sameChoice(choiceFrom(current), value)
+  const edited = current && !sameChoice(choiceFrom(current, value), value)
+  const brand = brands.find((b) => b.id === value.brand_id) ?? null
+  const pick = (t: Template) => { const c = choiceFrom(t, value); onChange(brand ? applyBrand(c, brand) : c) }
+  const hasLayers = !!current?.layers.length
+  const tabs = ['legenda', 'motion', 'gancho', ...(hasLayers ? ['conteúdo'] : []), ...(showReframe ? ['enquadramento'] : [])]
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -46,19 +55,27 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {shown.map((t) => <TemplateCard key={t.id} t={t} selected={t.id === value.id} onClick={() => onChange(choiceFrom(t))} />)}
+          {shown.map((t) => <TemplateCard key={t.id} t={t} selected={t.id === value.id} onClick={() => pick(t)} />)}
         </div>
 
         <div className="glass p-4">
           <div className="mb-4 flex flex-wrap items-center gap-1.5">
-            {(['legenda', 'motion', 'gancho', ...(showReframe ? ['enquadramento'] : [])] as const).map((k) => (
+            {tabs.map((k) => (
               <button key={k} onClick={() => setTab(k as typeof tab)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition ${tab === k
                   ? 'bg-gradient-to-r from-cyan-400/25 to-fuchsia-500/25 text-cyan-100' : 'text-slate-400 hover:bg-white/5'}`}>{k}</button>
             ))}
             <span className="ml-auto flex items-center gap-2">
+              <select className="field !w-auto !py-1 text-xs" title="Perfil de marca (cores, fonte, logo e volume)" value={value.brand_id ?? ''}
+                onChange={(e) => {
+                  const b = brands.find((x) => x.id === e.target.value)
+                  onChange(b ? applyBrand(value, b) : { ...value, brand_id: null })
+                }}>
+                <option value="">Sem marca</option>
+                {brands.map((b) => <option key={b.id} value={b.id}>Marca: {b.name}</option>)}
+              </select>
               {edited && current && (
-                <button className="btn btn-ghost !px-2.5 !py-1 text-xs" onClick={() => onChange(choiceFrom(current))}>
+                <button className="btn btn-ghost !px-2.5 !py-1 text-xs" onClick={() => onChange(choiceFrom(current, value))}>
                   <RotateCcw className="h-3.5 w-3.5" />Restaurar
                 </button>
               )}
@@ -145,6 +162,10 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
             </div>
           )}
 
+          {tab === 'conteúdo' && current && (
+            <ContentPanel template={current} content={value.content ?? {}} onChange={(content) => onChange({ ...value, content })} />
+          )}
+
           {tab === 'enquadramento' && showReframe && (
             <div className="grid gap-2 sm:grid-cols-2">
               {([
@@ -162,12 +183,12 @@ export function TemplateStudio({ value, onChange, background, showReframe = true
               ))}
             </div>
           )}
-          <SaveBar value={value} current={current} onSaved={(t) => { setList((l) => [...l.filter((x) => x.id !== t.id), t]); onChange(choiceFrom(t)) }} />
+          <SaveBar value={value} current={current} onSaved={(t) => { setList((l) => [...l.filter((x) => x.id !== t.id), t]); onChange(choiceFrom(t, value)) }} />
         </div>
       </div>
 
       <div className="lg:sticky lg:top-4 lg:self-start">
-        <PhonePreview choice={value} background={background} hookSample={hookSample} name={current?.name ?? value.id} />
+        <PhonePreview choice={value} template={current} brand={brand} background={background} hookSample={hookSample} name={current?.name ?? value.id} />
       </div>
     </div>
   )
@@ -230,6 +251,8 @@ function SaveBar({ value, current, onSaved }: { value: TemplateChoice; current: 
     description: current?.description ?? '', tags: current?.tags ?? [], accent: value.caption.highlight,
     reframe: value.reframe, caption: Object.fromEntries(Object.entries(value.caption).filter(([k]) => k !== 'preset')),
     motion: value.motion,
+    ...(current?.layers.length ? { layers: current.layers } : {}),
+    ...(current?.slot ? { layout: { video: current.slot } } : {}),
   }, null, 2)
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3">
@@ -258,20 +281,41 @@ const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u
 
 // ------------------------------------------------------------------ preview
 
-export function PhonePreview({ choice, background, hookSample, name }: {
-  choice: TemplateChoice; background?: string | null; hookSample?: string; name?: string
+type SafeZone = 'off' | 'reels' | 'tiktok' | 'shorts'
+/** Areas cobertas pela interface de cada app (em % da tela 9:16). Aproximadas a partir dos apps atuais. */
+const SAFE: Record<Exclude<SafeZone, 'off'>, { top: number; bottom: number; right: { x: number; y0: number; y1: number } }> = {
+  reels: { top: 7, bottom: 18, right: { x: 86, y0: 50, y1: 88 } },
+  tiktok: { top: 8.5, bottom: 20, right: { x: 85, y0: 38, y1: 82 } },
+  shorts: { top: 8, bottom: 22, right: { x: 84, y0: 45, y1: 86 } },
+}
+
+export function PhonePreview({ choice, template, brand, background, hookSample, name }: {
+  choice: TemplateChoice; template?: Template | null; brand?: Brand | null
+  background?: string | null; hookSample?: string; name?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
+  const player = useRef<PlayerRef>(null)
   const [w, setW] = useState(270)
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(true)
+  const [safe, setSafe] = useState<SafeZone>(() => (localStorage.getItem('clipforge.safezone') as SafeZone) || 'off')
+  useEffect(() => { localStorage.setItem('clipforge.safezone', safe) }, [safe])
   const cap = choice.caption
   const mo = choice.motion
+  const layers = template?.layers ?? []
+  const slot = layers.length ? template?.slot ?? null : null
 
-  const words = useMemo(() => sampleWords(), [])
+  const words = useMemo(() => sampleWords(template?.sample || undefined), [template?.sample])
   const dur = words[words.length - 1].e + 1.2
   const blocks = useMemo(() => buildBlocks(words, cap.words_per_block, cap.max_chars), [words, cap.words_per_block, cap.max_chars])
   const zev = useMemo(() => zoomEvents(words, dur, mo.zoom), [words, dur, mo.zoom])
+  const hookText = mo.hook.text.trim().toLowerCase() === 'auto' ? (hookSample || SAMPLE_HOOK) : mo.hook.text
+  const content = useMemo<MotionContent>(() => {
+    const c = choice.content ?? {}
+    return { ...c, stats: c.stats?.map((x) => ({ ...x, image: x?.image ? engine(x.image) : x?.image })) }
+  }, [choice.content])
+  const inputProps = useMemo(() => ({ layers, slot, words, duration: dur, title: hookSample || SAMPLE_HOOK, content }),
+    [layers, slot, words, dur, hookSample, content])
 
   useEffect(() => {
     const el = box.current
@@ -293,6 +337,8 @@ export function PhonePreview({ choice, background, hookSample, name }: {
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [playing, dur])
+  // o Player do Remotion fica parado e segue o relogio do preview (legenda, zoom e camadas no mesmo tempo)
+  useEffect(() => { player.current?.seekTo(Math.min(Math.round(t * FPS), Math.ceil(dur * FPS) - 1)) }, [t, dur, layers.length])
 
   const scale = w / 1080
   const zoom = zoomAt(t, zev)
@@ -300,8 +346,12 @@ export function PhonePreview({ choice, background, hookSample, name }: {
   const blockIdx = blocks.findIndex((b) => t >= b.s && t < b.e)
   const hook = mo.hook
   const hookOn = hook.enabled && t >= 0.05 && t < 0.05 + hook.duration
-  const hookText = hook.text.trim().toLowerCase() === 'auto' ? (hookSample || SAMPLE_HOOK) : hook.text
   const bh = Math.max(2, mo.progress_bar.height * scale)
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`
+  const zone = safe !== 'off' ? SAFE[safe] : null
+  const capBottom = cap.position === 'bottom' ? cap.margin_v : cap.position === 'middle' ? 50 : 100 - cap.margin_v
+  const warn = zone && ((cap.position === 'bottom' && capBottom < zone.bottom)
+    || (hook.enabled && hook.position_v < zone.top) || (cap.position === 'top' && cap.margin_v < zone.top))
 
   return (
     <div className="grid justify-items-center gap-3">
@@ -311,18 +361,39 @@ export function PhonePreview({ choice, background, hookSample, name }: {
       </div>
       <div className="w-full max-w-[300px] rounded-[2.2rem] border border-slate-500/40 bg-black p-2 shadow-[0_0_50px_-12px_rgba(34,211,238,.45)]">
         <div ref={box} className="relative aspect-[9/16] w-full overflow-hidden rounded-[1.7rem] bg-slate-900">
-          <div className="absolute inset-0" style={{ transform: `scale(${zoom})`, transformOrigin: '50% 50%' }}>
-            <Scene reframe={choice.reframe} background={background} t={t} />
-          </div>
+          {slot ? (
+            <div className="absolute overflow-hidden bg-black" style={{ left: pct(slot.x, CW), top: pct(slot.y, CH), width: pct(slot.w, CW), height: pct(slot.h, CH), borderRadius: (slot.radius ?? 0) * scale }}>
+              <div className="absolute inset-0" style={{ transform: `scale(${zoom})` }}>
+                <Scene reframe={choice.reframe === 'split' ? 'center' : choice.reframe} background={background} t={t} />
+              </div>
+            </div>
+          ) : (
+            <div className="absolute inset-0" style={{ transform: `scale(${zoom})`, transformOrigin: '50% 50%' }}>
+              <Scene reframe={choice.reframe} background={background} t={t} />
+            </div>
+          )}
+          {layers.length > 0 && (
+            <div className="pointer-events-none absolute inset-0">
+              <Player ref={player} component={Overlay} inputProps={inputProps} durationInFrames={Math.ceil(dur * FPS)}
+                compositionWidth={CW} compositionHeight={CH} fps={FPS} style={{ width: '100%', height: '100%' }}
+                controls={false} clickToPlay={false} doubleClickToFullscreen={false} spaceKeyToPlayOrPause={false} />
+            </div>
+          )}
           {flash > 0 && <div className="absolute inset-0 bg-white" style={{ opacity: flash }} />}
           {mo.progress_bar.enabled && (
             <div className="absolute left-0 right-0" style={{ [mo.progress_bar.position === 'top' ? 'top' : 'bottom']: 0, height: bh, background: 'rgba(0,0,0,.35)' }}>
               <div className="h-full" style={{ width: `${(t / dur) * 100}%`, background: mo.progress_bar.color }} />
             </div>
           )}
+          {brand?.logo && (
+            <img src={engine(brand.logo)} alt="" className="absolute" style={{
+              width: `${brand.logo_size}%`, opacity: brand.logo_opacity,
+              [brand.logo_position.startsWith('top') ? 'top' : 'bottom']: (brand.logo_position.startsWith('top') ? 100 : 120) * scale,
+              [brand.logo_position.endsWith('left') ? 'left' : 'right']: 40 * scale }} />
+          )}
           {hookOn && <HookView hook={hook} text={hookText} scale={scale} />}
           {blockIdx >= 0 && <CaptionText block={blocks[blockIdx]} blockKey={blockIdx} t={t} style={cap} scale={scale} />}
-          <AppChrome />
+          {zone ? <SafeOverlay zone={zone} /> : <AppChrome />}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -333,7 +404,85 @@ export function PhonePreview({ choice, background, hookSample, name }: {
         <input type="range" className="!w-40" min={0} max={dur} step={0.01} value={t} onChange={(e) => { setPlaying(false); setT(+e.target.value) }} />
         <span className="w-10 font-mono text-xs text-slate-400">{t.toFixed(1)}s</span>
       </div>
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <span className="label flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5" />Zona segura</span>
+        <Chips value={safe} onChange={(v) => setSafe(v as SafeZone)} options={[['off', 'Off'], ['reels', 'Reels'], ['tiktok', 'TikTok'], ['shorts', 'Shorts']]} />
+      </div>
+      {warn && <p className="rounded-lg border border-amber-400/30 bg-amber-950/40 px-3 py-1.5 text-center text-xs text-amber-200">A legenda ou o gancho estão embaixo dos botões do app. Suba a posição.</p>}
       <p className="text-center text-[11px] text-slate-500">Simulação. O corte final usa a fala real, o título de cada corte e o mesmo ritmo de zoom.</p>
+    </div>
+  )
+}
+
+function SafeOverlay({ zone }: { zone: (typeof SAFE)['reels'] }) {
+  const red = 'rgba(244,63,94,.28)'
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      <div className="absolute inset-x-0 top-0 border-b border-dashed border-rose-300/70" style={{ height: `${zone.top}%`, background: red }} />
+      <div className="absolute inset-x-0 bottom-0 border-t border-dashed border-rose-300/70" style={{ height: `${zone.bottom}%`, background: red }} />
+      <div className="absolute right-0 border-l border-dashed border-rose-300/70" style={{ left: `${zone.right.x}%`, top: `${zone.right.y0}%`, bottom: `${100 - zone.right.y1}%`, background: red }} />
+      <span className="absolute bottom-1 left-2 text-[9px] font-bold uppercase tracking-wider text-rose-100">área coberta pelo app</span>
+    </div>
+  )
+}
+
+function ContentPanel({ template, content, onChange }: { template: Template; content: MotionContent; onChange: (c: MotionContent) => void }) {
+  const types = new Set(template.layers.map((l) => l.type))
+  const list = content.list ?? []
+  const stats = content.stats ?? []
+  const setStat = (i: number, patch: Record<string, any>) => {
+    const next = [0, 1].map((j) => ({ ...(stats[j] ?? {}) }))
+    next[i] = { ...next[i], ...patch }
+    onChange({ ...content, stats: next })
+  }
+  const defaults = (template.layers.find((l) => l.type === 'splitCompare') as any)?.items ?? []
+  return (
+    <div className="grid gap-4">
+      <p className="text-xs text-slate-400">Textos e imagens das animações deste template. Campos vazios usam o automático (título do corte e frases da fala).</p>
+      {types.has('neonTitle') && (
+        <Field label="Título do topo" hint="Vazio = título de cada corte. As últimas palavras saem na fonte serifada.">
+          <input className="field" value={content.title ?? ''} placeholder="ex.: Como o cérebro aprende rápido" onChange={(e) => onChange({ ...content, title: e.target.value })} />
+        </Field>
+      )}
+      {types.has('numberedList') && (
+        <div className="grid gap-2">
+          <span className="label">Lista numerada (entra quando cada item é falado)</span>
+          {[0, 1, 2, 3].map((i) => (
+            <input key={i} className="field !py-1.5" placeholder={i < 3 ? `${i + 1}. automático` : `${i + 1}. (opcional)`} value={list[i] ?? ''}
+              onChange={(e) => { const n = [...list]; n[i] = e.target.value; onChange({ ...content, list: n.map((x) => x ?? '') }) }} />
+          ))}
+        </div>
+      )}
+      {types.has('splitCompare') && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="grid gap-2 rounded-xl border border-white/10 p-3">
+              <span className="label">Coluna {i + 1}</span>
+              <input className="field !py-1.5" placeholder={defaults[i]?.label ?? 'Rótulo'} value={stats[i]?.label ?? ''} onChange={(e) => setStat(i, { label: e.target.value || undefined })} />
+              <div className="grid grid-cols-2 gap-2">
+                <input className="field !py-1.5" placeholder={defaults[i]?.stat ?? '487K'} value={stats[i]?.stat ?? ''} onChange={(e) => setStat(i, { stat: e.target.value || undefined })} />
+                <input className="field !py-1.5" placeholder={defaults[i]?.sub ?? 'views'} value={stats[i]?.sub ?? ''} onChange={(e) => setStat(i, { sub: e.target.value || undefined })} />
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="btn btn-ghost !py-1.5 text-xs">
+                  <ImagePlus className="h-3.5 w-3.5" />{stats[i]?.image ? 'Trocar print' : 'Enviar print'}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                    onChange={async (e) => { const f = e.target.files?.[0]; if (f) setStat(i, { image: await uploadImage(f) }) }} />
+                </label>
+                {stats[i]?.image && (
+                  <>
+                    <img src={engine(stats[i]!.image!)} className="h-10 w-10 rounded object-cover" alt="" />
+                    <button className="text-slate-400 hover:text-rose-300" title="Remover" onClick={() => setStat(i, { image: null })}><X className="h-4 w-4" /></button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {(types.has('lineChart') || types.has('scriptCard') || types.has('neonIcons')) && (
+        <p className="text-xs text-slate-500">Gráfico, ícones e card de roteiro seguem a fala sozinhos. Para mudar cenários, cores ou ícones, edite o JSON do template (botão JSON abaixo).</p>
+      )}
     </div>
   )
 }

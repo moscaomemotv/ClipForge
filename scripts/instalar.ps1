@@ -60,6 +60,12 @@ npm run build
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "build do frontend falhou" }
 Pop-Location
 
+Step "Motor de motion graphics (Remotion): Chrome headless + bundle"
+Push-Location "$Root\frontend"
+node scripts/render-motion.mjs --prepare
+if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: motor de motion graphics nao ficou pronto; os templates com camadas vao tentar de novo no 1o render." -ForegroundColor Yellow }
+Pop-Location
+
 Step "Baixando o modelo Whisper 'small' (~480 MB, so na primeira vez)"
 Push-Location "$Root\backend"
 uv run python -c "from app.core.transcribe import load_model; load_model('small'); print('Modelo pronto')"

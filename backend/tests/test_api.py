@@ -57,3 +57,32 @@ def test_modo_celular():
         assert r.status_code == 303 and lan.COOKIE in r.headers["set-cookie"]
         assert cel.get("/api/media").status_code == 200
         assert cel.get("/api/lan").status_code == 403
+
+
+def test_brands_assets_qc():
+    import subprocess
+
+    from app import config
+
+    with TestClient(app) as c:
+        assert c.get("/api/templates").status_code == 200
+        png = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x32", "-frames:v", "1",
+                              "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, check=True).stdout
+        r = c.post("/api/assets/upload", files={"file": ("logo.png", png, "image/png")})
+        assert r.status_code == 200 and r.json()["url"].startswith("/files/assets/")
+        assert c.post("/api/assets/upload", files={"file": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
+        b = c.post("/api/brands", json={"name": "Canal X", "highlight": "#FF0000", "logo": r.json()["url"], "lufs": -99}).json()
+        assert b["lufs"] == -24 and b["logo"] == r.json()["url"]
+        assert any(x["id"] == b["id"] for x in c.get("/api/brands").json())
+        assert c.delete(f"/api/brands/{b['id']}").json()["ok"]
+        # QC num video sintetico 1080x1920 com tela preta no comeco
+        d = config.DATA_DIR / "outputs" / "qc"
+        d.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:r=30:d=1",
+                        "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30:d=2", "-f", "lavfi", "-i", "sine=f=300:d=3",
+                        "-filter_complex", "[0][1]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(d / "v.mp4")], check=True)
+        q = c.post("/api/qc", json={"video": "/files/outputs/qc/v.mp4"}).json()
+        st = {x["id"]: x["status"] for x in q["checks"]}
+        assert st["res"] == "ok" and st["fps"] == "ok" and st["black"] == "fail" and "lufs" in st
+        assert c.post("/api/qc", json={"video": "/files/../../etc/passwd"}).status_code == 404

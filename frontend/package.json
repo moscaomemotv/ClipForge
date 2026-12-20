@@ -12,10 +12,14 @@
     "predev": "node scripts/copy-fonts.mjs"
   },
   "dependencies": {
+    "@remotion/bundler": "^4.0.550",
+    "@remotion/player": "^4.0.550",
+    "@remotion/renderer": "^4.0.550",
     "@supabase/supabase-js": "^2.120.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

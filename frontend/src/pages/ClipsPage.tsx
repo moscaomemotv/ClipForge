@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Archive, Check, Copy, Download, Flame, Link2, Palette, Scissors, Upload, RotateCw } from 'lucide-react'
+import { Archive, Check, ClipboardCheck, Copy, Download, Flame, Link2, Palette, Scissors, Upload, RotateCw } from 'lucide-react'
 import { api, fmtTime, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
 import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../components/ui'
 import { TemplateStudio } from '../components/TemplateStudio'
+import { QualityReview } from '../components/QualityReview'
 import { choicePayload, youtubeThumb, type TemplateChoice } from '../lib/templates'
 
 const LAST_CLIPS = 'clipforge.lastClips'
@@ -115,7 +116,9 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
   const [start, setStart] = useState(clip.start)
   const [end, setEnd] = useState(clip.end)
   const [video, setVideo] = useState(clip.video)
-  const job = useJob((j) => setVideo(j.result.video + '?v=' + j.id))
+  const [range, setRange] = useState({ start: clip.start, end: clip.end })
+  const [review, setReview] = useState(false)
+  const job = useJob((j) => { setVideo(j.result.video + '?v=' + j.id); setRange({ start: j.result.start, end: j.result.end }) })
   useEffect(() => { setVideo(clip.video) }, [clip.video])
   const hue = clip.score >= 70 ? 'from-emerald-400 to-cyan-400' : clip.score >= 50 ? 'from-yellow-300 to-orange-400' : 'from-slate-400 to-slate-500'
 
@@ -134,6 +137,7 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
       <div className="mt-3 flex flex-wrap gap-2">
         <DownloadLink href={video}><Download className="h-4 w-4" />Baixar</DownloadLink>
         <CopyPost clip={clip} />
+        <button className="btn btn-ghost" title="Checklist antes de postar + comparar áudio" onClick={() => setReview(true)}><ClipboardCheck className="h-4 w-4" />Revisar</button>
         <button className="btn btn-ghost" disabled={job.running} onClick={async () =>
           job.setJob(await api.renderClip({ media_id: mediaId, start, end, captions, title: clip.title, ...(tpl ? choicePayload(tpl) : {}) }))}
           title="Renderiza de novo com o início/fim e o template atuais">
@@ -141,6 +145,8 @@ function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: strin
         </button>
       </div>
       <JobBar job={job.running || job.job?.status === 'error' ? job.job : null} />
+      {(clip as any).warnings?.length > 0 && <p className="mt-2 text-xs text-amber-300">{(clip as any).warnings.join(' ')}</p>}
+      {review && <QualityReview video={video} mediaId={mediaId} start={range.start} end={range.end} onClose={() => setReview(false)} />}
     </div>
   )
 }
