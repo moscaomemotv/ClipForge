@@ -10,6 +10,7 @@ import { SocialPage } from './pages/SocialPage'
 import { ThumbnailsPage } from './pages/ThumbnailsPage'
 import { AccountsPanel, OAuthNotice, usePlatforms } from './components/Social'
 import { CloudPage } from './pages/CloudPage'
+import { TutorialButton, TutorialModal, tutorialVisto } from './components/Tutorial'
 import { QueuePage } from './pages/QueuePage'
 import { askNotify } from './lib/notify'
 import { Dashboard } from './pages/Dashboard'
@@ -79,6 +80,8 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
   const [offline, setOffline] = useState(false)
 
   const [busy, setBusy] = useState<{ n: number; pct: number }>({ n: 0, pct: 0 })
+  // tutorial: abre sozinho na 1a entrada (depois do login) e fica no botao Tutorial do menu
+  const [tutorial, setTutorial] = useState<'primeira' | 'ajuda' | null>(() => (tutorialVisto(auth.user?.id) ? null : 'primeira'))
 
   useEffect(() => { location.hash = page }, [page])
   // permissao de notificacao no primeiro clique (o navegador exige um gesto do usuario)
@@ -142,6 +145,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
           </button>
         ))}
         <div className="mt-auto grid gap-2">
+          <TutorialButton onClick={() => setTutorial('ajuda')} />
           {auth.user && (
             <div className="flex items-center gap-2 rounded-xl bg-slate-950/50 p-2">
               {auth.user.avatar ? <img src={auth.user.avatar} referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
@@ -163,7 +167,9 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
             <h1 className="font-hud text-3xl tracking-wider md:text-4xl">{NAV.find((n) => n.id === page)?.label}</h1>
           </div>
           <div className="scan hidden h-px w-1/3 md:block" />
+          <div className="md:hidden"><TutorialButton compact onClick={() => setTutorial('ajuda')} /></div>
         </header>
+        {tutorial && <TutorialModal userId={auth.user?.id} primeiraVez={tutorial === 'primeira'} onClose={() => setTutorial(null)} />}
         {offline && page !== 'cloud' && <EngineOffline />}
         <OAuthNotice />
         {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}

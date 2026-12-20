@@ -1,0 +1,50 @@
+[
+  {
+    "id": "intro",
+    "fala": "Bem-vindo ao ClipForge! Em um minuto e meio, você vai saber usar cada parte do aplicativo."
+  },
+  {
+    "id": "areas",
+    "fala": "O menu tem três áreas: YouTube, Redes Sociais e Ferramentas. Escolha a área pelo seu objetivo."
+  },
+  {
+    "id": "painel",
+    "fala": "Primeiro passo: abra o iniciar ponto bat. No Painel, confira se o sistema está verde. Tudo roda no seu computador, de graça."
+  },
+  {
+    "id": "cortes",
+    "fala": "Para fazer cortes, cole o link do YouTube ou envie um vídeo. Depois, defina quantos cortes e a duração de cada um."
+  },
+  {
+    "id": "templates",
+    "fala": "Escolha um template na galeria, confira a prévia no celular, e clique em gerar."
+  },
+  {
+    "id": "legendas",
+    "fala": "Em Legendas, envie o vídeo. O ClipForge transcreve em português, palavra por palavra. Revise o texto e exporte."
+  },
+  {
+    "id": "autoedit",
+    "fala": "O Auto-Editor corta os silêncios, corrige a cor, aplica zooms e deixa o áudio no volume certo. Marque o que quiser e pronto."
+  },
+  {
+    "id": "youtube",
+    "fala": "Na área YouTube, o Estúdio edita o vídeo longo. Escolha um estilo, ou deixe no automático."
+  },
+  {
+    "id": "shorts",
+    "fala": "Shorts tira cortes verticais do mesmo vídeo. Thumbnails cria três capas. E em Canal, você conecta sua conta."
+  },
+  {
+    "id": "redes",
+    "fala": "Em Redes Sociais, cada rede tem a sua página: Instagram, TikTok, Facebook e Kwai. Conecte a conta, envie o vídeo e gere no formato certo."
+  },
+  {
+    "id": "extras",
+    "fala": "Marcas guarda suas cores e seu logo. A Fila mostra o progresso. E a Nuvem guarda o seu histórico."
+  },
+  {
+    "id": "final",
+    "fala": "Resumindo: escolha a área, envie o vídeo, ajuste, gere e publique. Agora é com você!"
+  }
+]
