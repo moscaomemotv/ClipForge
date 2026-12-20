@@ -5,6 +5,7 @@ import { Card } from '../components/ui'
 import type { Page } from '../App'
 
 const KIND: Record<string, string> = {
+  voice_tts: 'Texto em voz', voice_preview: 'Prévia de voz', voice_clone_install: 'Motor de clonagem',
   clips: 'Cortes automáticos', clip_render: 'Refazer corte', transcribe: 'Transcrição',
   captions_render: 'Vídeo legendado', autoedit: 'Auto-edição',
 }

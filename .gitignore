@@ -18,3 +18,4 @@ assets/sfx/*.wav
 assets/music/**/*.mp3
 assets/music/**/*.wav
 assets/music/**/*.m4a
+engines/clone/.venv/

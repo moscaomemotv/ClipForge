@@ -71,4 +71,11 @@ Push-Location "$Root\backend"
 uv run python -c "from app.core.transcribe import load_model; load_model('small'); print('Modelo pronto')"
 Pop-Location
 
+Step "Baixando a voz local padrao (Piper Faber, ~60 MB)"
+Push-Location "$Root\backend"
+uv run python -c "from app.modules.voice.engines import piper_download; piper_download('pt_BR-faber-medium'); print('Voz pronta')"
+if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: a voz baixa sozinha no 1o uso da area Voz." -ForegroundColor Yellow }
+Pop-Location
+Write-Host "(Clonagem de voz e opcional: instale pela pagina Voz > Clonar voz.)" -ForegroundColor DarkGray
+
 Write-Host "`nTudo pronto! Para abrir o ClipForge: scripts\iniciar.bat" -ForegroundColor Green

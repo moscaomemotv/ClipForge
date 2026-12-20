@@ -107,6 +107,15 @@ export const api = {
   youtubeEdit: (body: any) => req<Job>('POST', '/api/youtube/edit', body),
   thumbnails: (body: any) => req<Job>('POST', '/api/youtube/thumbnail', body),
   narration: (body: any) => req<Job>('POST', '/api/youtube/narration', body),
+  // voz
+  voiceCatalog: () => req<VoiceCatalog>('GET', '/api/voice/catalog'),
+  voiceSettings: (body: Partial<VoiceSettings>) => req<VoiceSettings>('PUT', '/api/voice/settings', body),
+  voicePreview: (body: any) => req<{ audio?: string; job?: Job }>('POST', '/api/voice/preview', body),
+  voiceTts: (body: any) => req<Job>('POST', '/api/voice/tts', body),
+  voiceCloneInstall: () => req<Job>('POST', '/api/voice/clone/install'),
+  voiceDelete: (id: string) => req('DELETE', `/api/voice/profiles/${id}`),
+  voiceConsent: (id: string) => req<any>('GET', `/api/voice/profiles/${id}/consent`),
+  voiceSampleUrl: (id: string) => engine(`/api/voice/profiles/${id}/sample`),
   networks: () => req<Record<string, Network>>('GET', '/api/social/networks'),
   socialRun: (body: any) => req<Job>('POST', '/api/social/run', body),
   publish: (body: { account_id: string; video: string; meta: any }) => req<Job>('POST', '/api/publish', body),
@@ -127,7 +136,32 @@ export type StyleInfo = { label: string; emoji: string; description: string; voi
   sfx: { zoom: string[]; cut: string[]; intro: string | null; density: number; volume: number }
   music: { mood: string; volume: number; duck: number } }
 export type YoutubeOptions = { styles: Record<string, StyleInfo>; voices: Record<string, string>; sfx: string[]
-  music: string[]; tts_voices: Record<string, string> }
+  music: string[]; tts_voices: Record<string, string>; tts_default?: string }
+
+export type VoiceInfo = { id: string; engine: 'piper' | 'edge'; label: string; gender: string; desc: string
+  offline: boolean; downloaded: boolean }
+export type VoiceProfile = { id: string; ref: string; name: string; created_at: number; seconds: number
+  consent: { kind: 'own' | 'authorized'; speaker_name: string; confirmed_at: string; id: string } }
+export type VoiceSettings = { default_voice: string; rate: number; pitch: number; exaggeration: number }
+export type VoiceCatalog = { voices: VoiceInfo[]; profiles: VoiceProfile[]; settings: VoiceSettings
+  clone: { installed: boolean; model_downloaded: boolean; running: boolean; loaded: boolean; engine: string }
+  consent: { texts: Record<'own' | 'authorized', string>; rules: string; min_seconds: number; max_seconds: number }
+  preview_text: string; max_text: number }
+
+/** Envia a amostra de voz (arquivo ou gravacao) com a declaracao de consentimento. */
+export async function uploadVoiceSample(file: Blob, filename: string, fields: Record<string, string>): Promise<VoiceProfile> {
+  const fd = new FormData()
+  fd.append('file', file, filename)
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v)
+  const res = await fetch(engine('/api/voice/profiles'), { method: 'POST', body: fd, credentials: 'same-origin' })
+  if (res.status === 401) window.dispatchEvent(new Event(LOGIN_EVENT))
+  if (!res.ok) {
+    let msg = res.statusText
+    try { msg = (await res.json()).detail ?? msg } catch { /* sem json */ }
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+  }
+  return res.json()
+}
 
 export function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
   return new Promise((resolve, reject) => {
