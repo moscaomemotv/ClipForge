@@ -25,6 +25,8 @@ from .modules.youtube import styles as yt_styles
 from .modules.youtube import voice as yt_voice  # noqa: F401
 from .modules.voice import api as voice_api
 from .modules.voice import studio as _voice_studio  # noqa: F401  (registra os jobs de voz)
+from .modules.text2video import api as t2v_api
+from .modules.text2video import project as _t2v_project  # noqa: F401  (registra os jobs do Texto para Video)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -600,6 +602,7 @@ app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(cloud.router)
 app.include_router(voice_api.router)
+app.include_router(t2v_api.router)
 
 
 # ------------------------------------------------------------------ arquivos + frontend
