@@ -9,7 +9,9 @@ const DEFAULT_BLOCKS: ChartBlock[] = [
 
 /** Blocos empilhados com curvas sendo desenhadas (stroke-dashoffset) ate a linha pontilhada de META. */
 export function LineChart({ layer, ctx }: { layer: LineChartLayer; ctx: Ctx }) {
-  const blocks = layer.blocks?.length ? layer.blocks : DEFAULT_BLOCKS
+  const chart = ctx.content.chart
+  const blocks = chart?.blocks?.length ? chart.blocks : layer.blocks?.length ? layer.blocks : DEFAULT_BLOCKS
+  const goalLabel = chart?.goalLabel ?? layer.goalLabel ?? 'META'
   const x = layer.x ?? 70, y = layer.y ?? 130, w = layer.w ?? 940, h = layer.h ?? 720
   const gap = 28
   const bh = (h - gap * (blocks.length - 1)) / blocks.length
@@ -18,7 +20,7 @@ export function LineChart({ layer, ctx }: { layer: LineChartLayer; ctx: Ctx }) {
   return (
     <div style={{ position: 'absolute', left: x, top: y, width: w, height: h }}>
       {blocks.map((b, i) => {
-        const t0 = start + i * stagger
+        const t0 = chart?.starts?.[i] ?? start + i * stagger
         const k = easeOut((ctx.t - t0) / draw)
         const appear = clamp((ctx.t - t0 + 0.4) / 0.4)
         const pad = 36, iw = w - pad * 2, ih = bh - 110
@@ -42,7 +44,7 @@ export function LineChart({ layer, ctx }: { layer: LineChartLayer; ctx: Ctx }) {
             </div>
             <svg width={w} height={bh} style={{ position: 'absolute', inset: 0 }}>
               <line x1={pad} x2={w - pad} y1={gy} y2={gy} stroke="#fff" strokeOpacity={0.55} strokeWidth={3} strokeDasharray="14 12" />
-              <text x={w - pad} y={gy - 14} textAnchor="end" fill="#fff" fillOpacity={0.8} fontFamily="Montserrat Black" fontSize={26} letterSpacing={4}>{layer.goalLabel ?? 'META'}</text>
+              <text x={w - pad} y={gy - 14} textAnchor="end" fill="#fff" fillOpacity={0.8} fontFamily="Montserrat Black" fontSize={26} letterSpacing={4}>{goalLabel}</text>
               <path d={d} fill="none" stroke={b.color} strokeWidth={9} strokeLinecap="round" pathLength={1}
                 strokeDasharray={1} strokeDashoffset={1 - k} style={{ filter: `drop-shadow(0 0 10px ${b.color})` }} />
               {k > 0.98 && <circle cx={last[0]} cy={last[1]} r={14} fill={b.color} style={{ filter: `drop-shadow(0 0 12px ${b.color})` }} />}

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ...core import audio_chain, ffmpeg, media, sfx, subtitles
+from ...core import audio_chain, burned_subs, ffmpeg, media, sfx, subtitles
 from ...core.transcribe import all_words, remap_words
 from ...worker import JobContext, register
 from ..captions import ensure_transcript
@@ -125,6 +125,12 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     vf: list[str] = [f"setpts=PTS-STARTPTS,fps={fps:g}"]
     if len(segments) > 1 or segments[0] != (0.0, round(duration * fps) / fps):
         vf += [f"select='{silence.select_expr(segments, fps)}'", f"setpts=N/({fps:g}*TB)"]
+    # legenda queimada no video original: some antes de tudo (so fica a nossa)
+    if o["captions"]["enabled"] and o["captions"].get("remove_burned", True):
+        box = burned_subs.detect(src)
+        if box:
+            vf.insert(0, burned_subs.clean_filter(box))
+            report["burned_subs_removed"] = box
     vf += geo
     if o["color"]["enabled"]:
         ctx.progress(0.45, "Analisando cor...")
@@ -218,7 +224,7 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     script.write_text(graph, encoding="utf-8")
     name = ffmpeg.safe_name(Path(meta["name"]).stem) + "_editado.mp4"
     cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), *maps,
-                            "-t", f"{new_duration:.3f}", *ffmpeg.encode_args("high"), name)
+                            "-sn", "-t", f"{new_duration:.3f}", *ffmpeg.encode_args("high"), name)
     ffmpeg.run_with_progress(cmd, new_duration, ctx.sub(0.5, 0.99, "Renderizando video final..."), cwd=out_dir)
     cut_wav.unlink(missing_ok=True)
     out = out_dir / name

@@ -97,6 +97,11 @@ MUSIC_DIR = ASSETS_DIR / "music"
 # B-roll pela fala: sua biblioteca de imagens/videos (pastas por tema) + cache das buscas gratis
 BROLL_DIR = Path(os.getenv("CLIPFORGE_BROLL_DIR", ASSETS_DIR / "broll")).resolve()
 BROLL_CACHE = DATA_DIR / "broll_cache"
+# Roteiro pela fala: um modelo local do Ollama (gratis) refina a interpretacao, se estiver rodando
+LLM_ENABLED = os.getenv("CLIPFORGE_LLM", "auto") != "off"
+LLM_URL = os.getenv("CLIPFORGE_LLM_URL", "http://127.0.0.1:11434").rstrip("/")
+LLM_MODEL = os.getenv("CLIPFORGE_LLM_MODEL", "qwen2.5:3b")
+LLM_TIMEOUT = float(os.getenv("CLIPFORGE_LLM_TIMEOUT", "90"))
 PEXELS_API_KEY = os.getenv("CLIPFORGE_PEXELS_API_KEY", os.getenv("PEXELS_API_KEY", ""))  # opcional e gratis
 
 HOST = os.getenv("CLIPFORGE_HOST", "127.0.0.1")

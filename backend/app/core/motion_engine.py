@@ -31,11 +31,28 @@ def available() -> bool:
     return bool(node_bin()) and SCRIPT.exists() and (FRONTEND / "node_modules" / "@remotion" / "renderer").exists()
 
 
+_IMG_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+def _inline(url: str) -> str | None:
+    """Imagem local pequena vira data: URL (nao depende do servidor estar no ar durante o render)."""
+    import base64
+
+    path = config.DATA_DIR / url.removeprefix("/files/").split("?")[0]
+    mime = _IMG_MIME.get(path.suffix.lower())
+    try:
+        if mime and path.is_file() and path.stat().st_size < 3_000_000 and config.DATA_DIR.resolve() in path.resolve().parents:
+            return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+    except OSError:
+        return None
+    return None
+
+
 def absolute_urls(obj: Any) -> Any:
-    """/files/... -> http://127.0.0.1:PORTA/files/... (o Chrome do Remotion precisa de URL completa)."""
+    """/files/... -> data: (imagens locais) ou http://127.0.0.1:PORTA/files/... (o Chrome precisa de URL completa)."""
     base = f"http://127.0.0.1:{config.PORT}"
     if isinstance(obj, str) and obj.startswith("/files/"):
-        return base + obj
+        return _inline(obj) or base + obj
     if isinstance(obj, list):
         return [absolute_urls(x) for x in obj]
     if isinstance(obj, dict):

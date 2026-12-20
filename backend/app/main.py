@@ -370,6 +370,10 @@ class ClipsReq(BaseModel):
     template: str | None = None    # id de um template da pasta /templates
     motion: dict[str, Any] | None = None
     content: dict[str, Any] | None = None   # textos/imagens das camadas de motion graphics
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
     model: str | None = None
 
@@ -395,6 +399,10 @@ class ClipRenderReq(BaseModel):
     motion: dict[str, Any] | None = None
     title: str | None = None       # texto do gancho quando o template usa "auto"
     content: dict[str, Any] | None = None
+    auto_content: bool = True            # roteiro pela fala preenche o template (prints, numeros, lista)
+    online_images: bool = False          # prints com foto gratis da internet (Openverse/Pexels)
+    sfx: bool = True                     # efeitos sonoros nos momentos do roteiro
+    remove_burned_subs: bool = True      # apaga legenda que ja vem queimada no video
     brand_id: str | None = None
 
 

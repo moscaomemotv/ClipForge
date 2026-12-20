@@ -11,16 +11,23 @@ const DEFAULT_ITEMS: CompareItem[] = [
 /** Metade superior em 2 colunas: print/video lado a lado + numero grande embaixo. */
 export function SplitCompare({ layer, ctx }: { layer: SplitCompareLayer; ctx: Ctx }) {
   const base = layer.items?.length ? layer.items : DEFAULT_ITEMS
-  const items = base.slice(0, 2).map((it, i) => ({ ...it, ...(ctx.content.stats?.[i] ?? {}) }))
+  const items = base.slice(0, 2).map((it, i) => {
+    const c = ctx.content.stats?.[i] ?? {}
+    return { ...it, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined && v !== null && v !== '')) } as CompareItem & { at?: number; countAt?: number }
+  })
   const y = layer.y ?? 0, h = layer.h ?? 960
   const start = layer.start ?? 0.2
   const colW = 1080 / 2
   return (
     <div style={{ position: 'absolute', left: 0, top: y, width: 1080, height: h, background: layer.bg ?? '#05060c' }}>
       {items.map((it, i) => {
-        const t0 = start + i * 0.35
+        // com roteiro: cada lado entra quando e falado e o numero conta quando e dito
+        const t0 = typeof it.at === 'number' ? it.at : start + i * 0.35
         const a = pop((ctx.t - t0) / 0.5)
-        const n = clamp((ctx.t - t0 - 0.4) / 1.2)
+        const c0 = typeof it.countAt === 'number' ? it.countAt : t0 + 0.4
+        const n = clamp((ctx.t - c0) / 1.2)
+        const stat = ctx.t < c0 && typeof it.countAt === 'number' ? '?' : countUp(it.stat, n)
+        const statSize = Math.min(104, Math.floor((colW - 56) / Math.max(1, it.stat.length * 0.62)))
         const color = it.color ?? (i ? '#22d3ee' : '#94a3b8')
         return (
           <div key={i} style={{ position: 'absolute', left: i * colW + 28, top: 40, width: colW - 56, height: h - 70,
@@ -32,8 +39,9 @@ export function SplitCompare({ layer, ctx }: { layer: SplitCompareLayer; ctx: Ct
                 ? <Img src={it.image} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <Skeleton t={ctx.t - t0} color={color} />}
             </div>
-            <div style={{ marginTop: 18, textAlign: 'center', fontFamily: 'Montserrat Black', fontSize: 104, lineHeight: 1,
-              color, textShadow: `0 0 28px ${color}` }}>{countUp(it.stat, n)}</div>
+            <div style={{ marginTop: 18, textAlign: 'center', fontFamily: 'Montserrat Black', fontSize: statSize, lineHeight: 1,
+              height: 104, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color, textShadow: `0 0 28px ${color}` }}>{stat}</div>
             {it.sub && <div style={{ textAlign: 'center', fontFamily: 'Montserrat', fontWeight: 800, fontSize: 30, color: '#cbd5e1', letterSpacing: 3 }}>{it.sub.toUpperCase()}</div>}
           </div>
         )
