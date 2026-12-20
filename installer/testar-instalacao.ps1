@@ -1,7 +1,7 @@
 # Instala o ClipForge neste PC e confere: atalhos, motor, interface, preparo da 1a abertura, fechar e reabrir.
 # No fim o app fica instalado e aberto. Resultado em installer\build\teste-instalacao.txt
 #   powershell -ExecutionPolicy Bypass -File installer\testar-instalacao.ps1 -Exe caminho\ClipForge-Instalador-x.exe
-param([string]$Exe)   # sem -Exe: testa o que ja esta instalado
+param([string]$Exe, [switch]$Desinstalar)   # sem -Exe: testa o que ja esta instalado
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Out = "$PSScriptRoot\build\teste-instalacao.txt"
@@ -28,6 +28,18 @@ function Open-App {
     return $rt.port
 }
 try {
+    if ($Desinstalar) {
+        $kept = @(Get-ChildItem $Data -Recurse -File -Force).Count
+        Start-Process "$App\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+        $gone = Wait-Until { -not (Test-Path "$App\python") -and -not (Test-Path "$App\unins000.exe") -and -not (Test-Path $Lnk) } 60
+        Say "desinstalar: programa e atalho removidos=$([bool]$gone), processos restantes=$(@(Get-AppProcess).Count)"
+        Say "sobrou na pasta do programa: $((Get-ChildItem $App -ErrorAction SilentlyContinue).Name -join ', ')"
+        $still = @(Get-ChildItem $Data -Recurse -File -Force).Count
+        Say "dados mantidos: $still arquivos (antes $kept)"
+        if (-not $gone -or (Get-AppProcess) -or -not (Test-Path "$Data\data\clipforge.db")) { throw "desinstalacao incompleta" }
+        Say "RESULTADO: PASSOU"
+        return
+    }
     if ($Exe) {
     $t = Get-Date
     $p = Start-Process $Exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/TASKS=desktopicon", "/LOG=`"$PSScriptRoot\build\setup.log`"" -PassThru -Wait

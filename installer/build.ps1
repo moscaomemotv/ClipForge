@@ -14,8 +14,10 @@ $Stage = "$Build\stage"
 $Cache = "$Build\cache"
 
 # FFmpeg oficial do Gyan (build shared: ffmpeg e ffprobe dividem as DLLs; tem h264_amf/nvenc/qsv)
-$FfmpegUrl = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build-shared.zip"
-$FfmpegSha = "d010a19b78d5eae62dca8d4c7f195acd56dae8ed6fb85f72821edd9437da2898"
+# Nao subir para a 9.1: ela trava ao juntar tpad + apad com -t (trocar a voz de um video nunca termina).
+# Ao mudar a versao, rode installer\testar-pacote.ps1 depois de instalar.
+$FfmpegUrl = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-full_build-shared.zip"
+$FfmpegSha = "8d31e162f1616e37aab3fa2db991b97e1b8dbeb1c8465fd81a81be16ff91b328"
 
 function Step($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
