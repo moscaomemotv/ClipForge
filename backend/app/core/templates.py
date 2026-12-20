@@ -121,6 +121,7 @@ def normalize(t: dict[str, Any], fallback_id: str = "") -> dict[str, Any]:
         "slot": normalize_slot((t.get("layout") or {}).get("video")),
         "sample": str(t.get("sample") or ""),
         "reference": t.get("reference") or None,
+        "theme": t.get("theme") if isinstance(t.get("theme"), dict) else None,   # Diretor: ver core/theme.py
     }
 
 
@@ -171,6 +172,8 @@ def save(t: dict[str, Any]) -> dict[str, Any]:
         data["sample"] = norm["sample"]
     if norm["reference"]:
         data["reference"] = norm["reference"]
+    if norm.get("theme"):
+        data["theme"] = norm["theme"]
     path = template_dir() / f"{norm['id']}.json"
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return norm
