@@ -1,0 +1,65 @@
+{
+  "id": "tech-review",
+  "name": "Tech Review",
+  "niche": "Tech",
+  "category": "Clean",
+  "description": "Legenda limpa com destaque ciano, push lento e barra fina. Reviews, unboxing e tutoriais de apps.",
+  "tags": [
+    "review",
+    "ciano",
+    "barra"
+  ],
+  "accent": "#38BDF8",
+  "reframe": "auto",
+  "sample": "Esse celular custa metade e faz isso",
+  "caption": {
+    "font": "Montserrat ExtraBold",
+    "size": 70,
+    "bold": true,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#38BDF8",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 0,
+    "box": true,
+    "box_color": "#0B1220",
+    "box_opacity": 0.7,
+    "position": "bottom",
+    "margin_v": 22,
+    "margin_h": 7,
+    "animation": "highlight",
+    "words_per_block": 4,
+    "max_chars": 22,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "push",
+      "intensity": 0.6,
+      "interval": 5.0
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#38BDF8",
+      "height": 6,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#38BDF8",
+      "color": "#04121F",
+      "font": "Montserrat Black",
+      "size": 56,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

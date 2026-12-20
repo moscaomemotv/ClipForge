@@ -50,6 +50,7 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
         used_mode = "center"
     chains: list[str] = []
     coverage = None
+    camera: dict[str, Any] | None = None
     track_share = 0.3 if layers else 0.4
 
     if used_mode == "split":
@@ -73,8 +74,9 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
         import numpy as np
         times, centers = np.array([0.0]), np.array([0.5])
         if used_mode == "auto" and crop_w < sw:
-            samples, _, _ = reframe.track_centers(src, start, end, on_progress=lambda p: prog(track_share * p))
-            times, centers, coverage = reframe.smooth_track(samples, dur)
+            an = reframe.analyze(src, start, end, on_progress=lambda p: prog(track_share * p))
+            times, centers, coverage = reframe.plan_camera(an, crop_w / sw)
+            camera = {**reframe.camera_stats(times, centers, an.cuts), "scene_cuts": len(an.cuts) - 1}
             if coverage < 0.15:      # quase nenhum rosto: centraliza
                 used_mode = "center"
                 times, centers = times[:1], centers[:1] * 0 + 0.5
@@ -150,7 +152,10 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     a_map: list[str] = []
     lufs = float(brand["lufs"]) if brand else -14.0
     if info.get("has_audio"):
-        chains.append(f"[0:a]loudnorm=I={lufs:g}:TP=-1.5:LRA=11,aresample=48000[aout]")
+        # fades curtinhos no audio: sem "clique" no inicio e o fim nao corta seco no meio da palavra
+        fo = max(0.0, dur - 0.18)
+        chains.append(f"[0:a]loudnorm=I={lufs:g}:TP=-1.5:LRA=11,aresample=48000,"
+                      f"afade=t=in:st=0:d=0.04,afade=t=out:st={fo:.3f}:d=0.18[aout]")
         a_map = ["-map", "[aout]"]
     script = work / f"{out.stem}.filter"
     script.write_text(";\n".join(chains), encoding="utf-8")
@@ -164,7 +169,7 @@ def render_clip(src: Path, info: dict[str, Any], transcript: dict[str, Any], sta
     return {"video": media.file_url(out), "thumb": media.file_url(thumb) if thumb else None,
             "srt": media.file_url(work / f"{out.stem}.srt") if captions else None,
             "mode": used_mode, "face_coverage": round(coverage, 2) if coverage is not None else None,
-            "warnings": warnings}
+            "camera": camera, "warnings": warnings}
 
 
 def _get_media(ctx: JobContext, p: dict[str, Any], start: float, end: float) -> str:

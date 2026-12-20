@@ -1,0 +1,65 @@
+{
+  "id": "treino-intenso",
+  "name": "Treino Intenso",
+  "niche": "Fitness",
+  "category": "Impacto",
+  "description": "Caixa alta condensada com vermelho agressivo, punch-ins no ritmo e barra de progresso. Academia e motivação.",
+  "tags": [
+    "academia",
+    "vermelho",
+    "punch-in"
+  ],
+  "accent": "#FF2D2D",
+  "reframe": "auto",
+  "sample": "Mais uma! Não para agora",
+  "caption": {
+    "font": "Anton",
+    "size": 104,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FF2D2D",
+    "outline_color": "#000000",
+    "outline": 8,
+    "shadow": 4,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 26,
+    "margin_h": 7,
+    "animation": "pop",
+    "words_per_block": 2,
+    "max_chars": 16,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "punch",
+      "intensity": 1.0,
+      "interval": 2.5
+    },
+    "transition": {
+      "type": "flash",
+      "intensity": 0.3
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#FF2D2D",
+      "height": 12,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#FF2D2D",
+      "color": "#FFFFFF",
+      "font": "Anton",
+      "size": 66,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

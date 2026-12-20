@@ -1,0 +1,65 @@
+{
+  "id": "gameplay-hype",
+  "name": "Gameplay Hype",
+  "niche": "Jogos",
+  "category": "Impacto",
+  "accent": "#39FF14",
+  "description": "Fonte cartoon gigante, palavra ativa em verde neon e pulsos no ritmo das jogadas. Estilo clipes de Twitch/Kick.",
+  "tags": [
+    "gamer",
+    "palavra verde",
+    "pulso"
+  ],
+  "reframe": "center",
+  "sample": "Olha essa jogada! Ninguém acreditou nisso",
+  "caption": {
+    "font": "Luckiest Guy",
+    "size": 100,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#39FF14",
+    "outline_color": "#000000",
+    "outline": 9,
+    "shadow": 5,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 26,
+    "margin_h": 7,
+    "animation": "pop",
+    "words_per_block": 2,
+    "max_chars": 16,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "pulse",
+      "intensity": 1.1,
+      "interval": 2.4
+    },
+    "transition": {
+      "type": "flash",
+      "intensity": 0.35
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#39FF14",
+      "color": "#000000",
+      "font": "Luckiest Guy",
+      "size": 64,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

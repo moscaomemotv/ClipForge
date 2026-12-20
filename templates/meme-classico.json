@@ -1,0 +1,65 @@
+{
+  "id": "meme-classico",
+  "name": "Meme Clássico",
+  "niche": "Humor",
+  "category": "Humor",
+  "description": "Texto branco com contorno preto no topo, palavra a palavra, como meme. Pulsos curtos nas piadas.",
+  "tags": [
+    "meme",
+    "topo",
+    "contorno"
+  ],
+  "accent": "#FFFFFF",
+  "reframe": "auto",
+  "sample": "Quando você abre a geladeira pela décima vez",
+  "caption": {
+    "font": "Anton",
+    "size": 96,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FFFFFF",
+    "outline_color": "#000000",
+    "outline": 9,
+    "shadow": 0,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "top",
+    "margin_v": 12,
+    "margin_h": 7,
+    "animation": "word",
+    "words_per_block": 3,
+    "max_chars": 18,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "pulse",
+      "intensity": 0.9,
+      "interval": 3.0
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": false,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#FFE600",
+      "color": "#000000",
+      "font": "Montserrat Black",
+      "size": 60,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

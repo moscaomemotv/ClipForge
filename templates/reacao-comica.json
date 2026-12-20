@@ -1,0 +1,64 @@
+{
+  "id": "reacao-comica",
+  "name": "Reação Cômica",
+  "niche": "Humor",
+  "category": "Humor",
+  "description": "Letra cartoon colorida, pulo em cada palavra e gancho amarelo. Pegadinhas, react e esquetes.",
+  "tags": [
+    "react",
+    "cartoon",
+    "pop"
+  ],
+  "accent": "#FFC300",
+  "reframe": "auto",
+  "caption": {
+    "font": "Luckiest Guy",
+    "size": 88,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#FFC300",
+    "outline_color": "#000000",
+    "outline": 8,
+    "shadow": 5,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "bottom",
+    "margin_v": 24,
+    "margin_h": 7,
+    "animation": "pop",
+    "words_per_block": 2,
+    "max_chars": 16,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "pulse",
+      "intensity": 1.0,
+      "interval": 2.8
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "box",
+      "bg": "#FFC300",
+      "color": "#1A1A1A",
+      "font": "Luckiest Guy",
+      "size": 60,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "facecam-gameplay",
+  "name": "Facecam + Gameplay",
+  "niche": "Jogos",
+  "category": "Podcast",
+  "description": "Tela dividida: lado esquerdo em cima (facecam), direito embaixo (jogo). Karaokê ciano estilo streamer.",
+  "tags": [
+    "split",
+    "streamer",
+    "karaokê"
+  ],
+  "accent": "#22D3EE",
+  "reframe": "split",
+  "caption": {
+    "font": "Russo One",
+    "size": 72,
+    "bold": false,
+    "uppercase": true,
+    "primary": "#FFFFFF",
+    "highlight": "#22D3EE",
+    "outline_color": "#000000",
+    "outline": 7,
+    "shadow": 2,
+    "box": false,
+    "box_color": "#000000",
+    "box_opacity": 0.6,
+    "position": "middle",
+    "margin_v": 0,
+    "margin_h": 7,
+    "animation": "karaoke",
+    "words_per_block": 3,
+    "max_chars": 18,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "none",
+      "intensity": 0,
+      "interval": 3
+    },
+    "transition": {
+      "type": "none",
+      "intensity": 0
+    },
+    "progress_bar": {
+      "enabled": true,
+      "color": "#22D3EE",
+      "height": 8,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "glow",
+      "bg": "#22D3EE",
+      "color": "#FFFFFF",
+      "font": "Russo One",
+      "size": 60,
+      "position_v": 10,
+      "uppercase": true
+    }
+  }
+}

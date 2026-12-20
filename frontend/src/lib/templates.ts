@@ -2,11 +2,12 @@ import { engine, type Style } from './api'
 import type { Layer, MotionContent, Slot } from '../motion/types'
 
 export type Reframe = 'auto' | 'center' | 'fit' | 'split'
-export type ZoomMode = 'none' | 'punch' | 'pulse' | 'push'
+export type ZoomMode = 'none' | 'punch' | 'pulse' | 'push' | 'drift'
+export type TransitionType = 'none' | 'flash' | 'glow'
 
 export type Motion = {
   zoom: { mode: ZoomMode; intensity: number; interval: number }
-  transition: { type: 'flash' | 'none'; intensity: number }
+  transition: { type: TransitionType; intensity: number }
   progress_bar: { enabled: boolean; color: string; height: number; position: 'top' | 'bottom' }
   hook: {
     enabled: boolean; text: string; duration: number; style: 'box' | 'plain' | 'glow'
@@ -15,7 +16,7 @@ export type Motion = {
 }
 
 export type Template = {
-  id: string; name: string; category: string; description: string; tags: string[]; accent: string
+  id: string; name: string; niche: string; category: string; description: string; tags: string[]; accent: string
   reframe: Reframe; caption: Style; motion: Motion; sample?: string; reference?: unknown
   layers: Layer[]; slot: Slot | null
 }
@@ -34,7 +35,8 @@ export const DEFAULT_MOTION: Motion = {
     font: 'Montserrat Black', size: 60, position_v: 10, uppercase: true },
 }
 
-export const FONTS = ['Montserrat', 'Montserrat ExtraBold', 'Montserrat Black', 'Anton', 'Bebas Neue', 'Poppins', 'Instrument Serif']
+export const FONTS = ['Montserrat', 'Montserrat ExtraBold', 'Montserrat Black', 'Anton', 'Bebas Neue', 'Poppins', 'Instrument Serif',
+  'Luckiest Guy', 'Bangers', 'Russo One', 'Permanent Marker', 'Pacifico', 'Archivo Black']
 
 const DEFAULT_CAPTION: Style = {
   font: 'Montserrat', size: 78, bold: true, uppercase: true, primary: '#FFFFFF', highlight: '#FFE600',
@@ -48,7 +50,7 @@ const bundled = Object.values(import.meta.glob('../../../templates/*.json', { ea
 export function normalizeTemplate(t: any): Template {
   const m = t.motion ?? {}
   return {
-    id: t.id, name: t.name ?? t.id, category: t.category ?? 'Outros', description: t.description ?? '',
+    id: t.id, name: t.name ?? t.id, niche: t.niche ?? t.category ?? 'Outros', category: t.category ?? 'Outros', description: t.description ?? '',
     tags: t.tags ?? [], accent: t.accent ?? t.caption?.highlight ?? '#22d3ee', reframe: t.reframe ?? 'auto',
     caption: { ...DEFAULT_CAPTION, ...t.caption },
     motion: {
@@ -154,13 +156,23 @@ export function buildBlocks(words: PWord[], perBlock: number, maxChars: number):
   return blocks
 }
 
-type ZEv = { s: number; e: number; z: number; ramp: number }
+type ZEv = { s: number; e: number; z: number; ramp: number; rin: number; rout: number }
+
+const merge = (evs: ZEv[], gap: number) => {
+  const out: ZEv[] = []
+  for (const ev of [...evs].sort((a, b) => a.s - b.s)) {
+    const last = out[out.length - 1]
+    if (last && ev.s - last.e < gap) { last.e = Math.max(last.e, ev.e); last.z = Math.max(last.z, ev.z) } else out.push({ ...ev })
+  }
+  return out
+}
 
 /** Mesma regra de backend/app/modules/clips/effects.py (zoom_events). */
 export function zoomEvents(words: PWord[], dur: number, zoom: Motion['zoom']): ZEv[] {
   const { mode, intensity: k, interval: every } = zoom
   if (mode === 'none' || k <= 0) return []
-  if (mode === 'push') return [{ s: 0, e: dur, z: 0.1 * k, ramp: -1 }]
+  if (mode === 'push') return [{ s: 0, e: dur, z: 0.1 * k, ramp: -1, rin: 0, rout: 0 }]
+  if (mode === 'drift') return [{ s: 0, e: dur, z: 0.07 * k, ramp: -2, rin: Math.max(2, every * 2), rout: 0 }]
   const taken: number[] = []
   let last = -99
   if (mode === 'punch') {
@@ -175,27 +187,33 @@ export function zoomEvents(words: PWord[], dur: number, zoom: Motion['zoom']): Z
     if (w.s - prev >= every && next - w.s >= every * 0.5) { taken.push(w.s); taken.sort((a, b) => a - b) }
   }
   if (mode === 'punch') {
-    const hold = Math.min(1.6, every * 0.55)
-    return taken.map((s) => ({ s: Math.max(0, s - 0.05), e: Math.min(dur, s + hold), z: 0.12 * k, ramp: 0.12 }))
+    const hold = Math.min(1.8, every * 0.6)
+    return merge(taken.map((s) => ({ s: Math.max(0, s - 0.12), e: Math.min(dur, s + hold), z: 0.1 * k, ramp: 0.25, rin: 0.25, rout: 0.45 })), 0.7)
   }
-  return taken.map((s) => ({ s: Math.max(0, s - 0.02), e: Math.min(dur, s + 0.38), z: 0.06 * k, ramp: 0.1 }))
+  return merge(taken.map((s) => ({ s: Math.max(0, s - 0.06), e: Math.min(dur, s + 0.5), z: 0.05 * k, ramp: 0.14, rin: 0.14, rout: 0.3 })), 0.25)
 }
+
+const smooth = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x) }
 
 export function zoomAt(t: number, evs: ZEv[]) {
   let z = 1
   for (const p of evs) {
-    if (p.ramp < 0) z += p.z * Math.min(1, t / Math.max(p.e, 0.1))
-    else z += p.z * Math.min(1, Math.max(0, (t - p.s) / p.ramp)) * Math.min(1, Math.max(0, (p.e - t) / p.ramp))
+    if (p.ramp === -1) z += p.z * smooth(t / Math.max(p.e, 0.1))
+    else if (p.ramp === -2) z += (p.z * (1 - Math.cos((2 * Math.PI * t) / p.rin))) / 2
+    else z += p.z * smooth((t - p.s) / p.rin) * smooth((p.e - t) / p.rout)
   }
   return Math.min(1.4, z)
 }
 
+/** Brilho do flash suave (0..1): sobe em 50 ms e apaga devagar, igual ao eq do backend. */
 export function flashAt(t: number, evs: ZEv[], dur: number, tr: Motion['transition'], interval: number) {
-  if (tr.type !== 'flash' || tr.intensity <= 0) return 0
-  let starts = evs.filter((e) => e.ramp >= 0).map((e) => e.s)
+  if ((tr.type !== 'flash' && tr.type !== 'glow') || tr.intensity <= 0) return 0
+  let starts = evs.filter((e) => e.ramp >= 0).map((e) => e.s + e.rin * 0.5)
   if (!starts.length) starts = Array.from({ length: Math.floor(dur / interval) }, (_, i) => (i + 1) * interval)
-  const hit = starts.some((s) => s > 0.2 && t >= s && t < s + 0.07)
-  return hit ? Math.min(0.85, 0.6 * tr.intensity) : 0
+  const [amp, decay] = tr.type === 'flash' ? [Math.min(0.45, 0.32 * tr.intensity), 0.12] : [Math.min(0.25, 0.16 * tr.intensity), 0.3]
+  let v = 0
+  for (const s of starts) if (s > 0.2 && s < dur - 0.2 && t >= s) v += Math.min(1, (t - s) / 0.05) * Math.exp(-(t - s) / decay)
+  return Math.min(0.85, amp * v)
 }
 
 export function youtubeThumb(url: string): string | null {

@@ -1,0 +1,64 @@
+{
+  "id": "vlog-diario",
+  "name": "Vlog Diário",
+  "niche": "Vlog",
+  "category": "Clean",
+  "description": "Minúsculas, frase curta numa caixinha clara, respiração lenta de zoom. Leve, natural e sem gritar.",
+  "tags": [
+    "minúsculas",
+    "caixa",
+    "respira"
+  ],
+  "accent": "#FDE68A",
+  "reframe": "auto",
+  "caption": {
+    "font": "Poppins",
+    "size": 56,
+    "bold": true,
+    "uppercase": false,
+    "primary": "#111111",
+    "highlight": "#111111",
+    "outline_color": "#000000",
+    "outline": 0,
+    "shadow": 0,
+    "box": true,
+    "box_color": "#FFFFFF",
+    "box_opacity": 0.92,
+    "position": "bottom",
+    "margin_v": 20,
+    "margin_h": 7,
+    "animation": "fade",
+    "words_per_block": 5,
+    "max_chars": 26,
+    "glow": 0
+  },
+  "motion": {
+    "zoom": {
+      "mode": "drift",
+      "intensity": 0.8,
+      "interval": 4.0
+    },
+    "transition": {
+      "type": "glow",
+      "intensity": 0.4
+    },
+    "progress_bar": {
+      "enabled": false,
+      "color": "#FFFFFF",
+      "height": 10,
+      "position": "bottom"
+    },
+    "hook": {
+      "enabled": true,
+      "text": "auto",
+      "duration": 3.0,
+      "style": "plain",
+      "bg": "#FFE600",
+      "color": "#FFFFFF",
+      "font": "Poppins",
+      "size": 54,
+      "position_v": 10,
+      "uppercase": false
+    }
+  }
+}

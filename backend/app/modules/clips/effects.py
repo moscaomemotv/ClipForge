@@ -14,13 +14,31 @@ EMPHASIS = re.compile(r"[!?]$")
 MAX_ZOOM = 1.4
 
 
+def _merge(events: list[dict[str, float]], gap: float) -> list[dict[str, float]]:
+    """Junta zooms muito proximos: fica no zoom em vez de sair e entrar de novo (efeito "soluço")."""
+    out: list[dict[str, float]] = []
+    for ev in sorted(events, key=lambda x: x["s"]):
+        if out and ev["s"] - out[-1]["e"] < gap:
+            out[-1]["e"] = max(out[-1]["e"], ev["e"])
+            out[-1]["z"] = max(out[-1]["z"], ev["z"])
+        else:
+            out.append(dict(ev))
+    return out
+
+
 def zoom_events(words: list[dict[str, Any]], duration: float, zoom: dict[str, Any]) -> list[dict[str, float]]:
-    """Momentos de zoom. Cada evento: s/e (segundos), z (zoom extra, 0.1 = +10%), ramp (s)."""
+    """Momentos de zoom. Cada evento: s/e (segundos), z (zoom extra, 0.1 = +10%), rin/rout (rampas em s).
+
+    ramp < 0 marca os modos continuos: -1 = push (aproximacao lenta), -2 = drift (respira devagar).
+    Todas as rampas usam easing (smoothstep), entao nada "pula" de um frame para o outro.
+    """
     mode, k, every = zoom.get("mode", "none"), float(zoom.get("intensity", 1.0)), float(zoom.get("interval", 3.0))
     if mode == "none" or k <= 0 or duration <= 0.5:
         return []
     if mode == "push":
-        return [{"s": 0.0, "e": duration, "z": 0.10 * k, "ramp": -1.0}]   # ramp<0 = rampa linear do clipe todo
+        return [{"s": 0.0, "e": duration, "z": 0.10 * k, "ramp": -1.0, "rin": 0.0, "rout": 0.0}]
+    if mode == "drift":
+        return [{"s": 0.0, "e": duration, "z": 0.07 * k, "ramp": -2.0, "rin": max(2.0, every * 2), "rout": 0.0}]
     starts: list[float] = []
     last = -99.0
     if mode == "punch":
@@ -39,41 +57,63 @@ def zoom_events(words: list[dict[str, Any]], duration: float, zoom: dict[str, An
             taken.append(s)
             taken.sort()
     if mode == "punch":
-        hold = min(1.6, every * 0.55)
-        return [{"s": max(0.0, s - 0.05), "e": min(duration, s + hold), "z": 0.12 * k, "ramp": 0.12} for s in taken]
-    # pulse: batida curta
-    return [{"s": max(0.0, s - 0.02), "e": min(duration, s + 0.38), "z": 0.06 * k, "ramp": 0.1} for s in taken]
+        hold = min(1.8, every * 0.6)
+        evs = [{"s": max(0.0, s - 0.12), "e": min(duration, s + hold), "z": 0.10 * k, "ramp": 0.25,
+                "rin": 0.25, "rout": 0.45} for s in taken]
+        return _merge(evs, 0.7)
+    # pulse: batida curta, mas com subida e descida suaves
+    evs = [{"s": max(0.0, s - 0.06), "e": min(duration, s + 0.5), "z": 0.05 * k, "ramp": 0.14,
+            "rin": 0.14, "rout": 0.3} for s in taken]
+    return _merge(evs, 0.25)
+
+
+def _smooth(u: str) -> str:
+    """smoothstep(u) em expressao do ffmpeg, com u ja limitado a 0..1."""
+    return f"(({u})*({u})*(3-2*({u})))"
+
+
+def zoom_term(p: dict[str, float]) -> str:
+    if p["ramp"] == -1:
+        return f"{p['z']:.4f}*{_smooth(f'clip(it/{max(p['e'], 0.1):.3f},0,1)')}"
+    if p["ramp"] == -2:   # respira: entra e sai devagar, periodo = rin
+        return f"{p['z']:.4f}*(1-cos(2*PI*it/{p['rin']:.3f}))/2"
+    rin, rout = p.get("rin", p["ramp"]), p.get("rout", p["ramp"])
+    up = _smooth(f"clip((it-{p['s']:.3f})/{rin:.3f},0,1)")
+    down = _smooth(f"clip(({p['e']:.3f}-it)/{rout:.3f},0,1)")
+    return f"{p['z']:.4f}*{up}*{down}"
 
 
 def zoom_filter(events: list[dict[str, float]], w: int, h: int, fps: float) -> str:
     if not events:
         return ""
-    terms = []
-    for p in events:
-        if p["ramp"] < 0:
-            terms.append(f"{p['z']:.4f}*min(1,it/{max(p['e'], 0.1):.3f})")
-        else:
-            r = p["ramp"]
-            terms.append(f"{p['z']:.4f}*min(1,max(0,(it-{p['s']:.3f})/{r}))*min(1,max(0,({p['e']:.3f}-it)/{r}))")
-    z = "1+" + "+".join(terms)
-    # zoompan precisa de entrada maior para nao serrilhar; sobe 2x antes e volta no s=
+    z = "1+" + "+".join(zoom_term(p) for p in events)
+    # zoompan precisa de entrada maior para nao serrilhar/tremer; sobe 2x antes e volta no s=
     return (f"scale={w * 2}:{h * 2}:flags=bicubic,zoompan=z='min({MAX_ZOOM},{z})':d=1"
             f":x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':s={w}x{h}:fps={fps:g}")
 
 
+def flash_starts(events: list[dict[str, float]], duration: float, interval: float) -> list[float]:
+    starts = [e["s"] + e.get("rin", 0) * 0.5 for e in events if e["ramp"] >= 0]
+    if not starts:   # sem punch: no ritmo do intervalo
+        starts = [x * interval for x in range(1, int(duration / interval) + 1)]
+    return [s for s in starts if 0.2 < s < duration - 0.2][:60]
+
+
 def flash_filter(events: list[dict[str, float]], duration: float, transition: dict[str, Any],
                  interval: float) -> str:
-    if transition.get("type") != "flash" or float(transition.get("intensity", 0)) <= 0:
+    """Brilho rapido que sobe e se apaga suave (antes era um quadro branco duro, que parecia corte)."""
+    kind, k = transition.get("type"), float(transition.get("intensity", 0))
+    if kind not in ("flash", "glow") or k <= 0:
         return ""
-    starts = [e["s"] for e in events if e["ramp"] >= 0]
-    if not starts:   # sem punch: pisca no ritmo do intervalo
-        starts = [x * interval for x in range(1, int(duration / interval) + 1)]
-    starts = [s for s in starts if 0.2 < s < duration - 0.1][:120]
+    starts = flash_starts(events, duration, interval)
     if not starts:
         return ""
-    alpha = min(0.85, 0.6 * float(transition["intensity"]))
-    enable = "+".join(f"between(t,{s:.3f},{s + 0.07:.3f})" for s in starts)
-    return f"drawbox=x=0:y=0:w=iw:h=ih:color=white@{alpha:.2f}:t=fill:enable='{enable}'"
+    if kind == "flash":
+        amp, decay = min(0.45, 0.32 * k), 0.12
+    else:   # glow: mais fraco e mais longo, para vlog/lifestyle
+        amp, decay = min(0.25, 0.16 * k), 0.3
+    terms = "+".join(f"if(gte(t,{s:.3f}),min(1,(t-{s:.3f})/0.05)*exp(-(t-{s:.3f})/{decay}),0)" for s in starts)
+    return f"eq=brightness='{amp:.3f}*({terms})':eval=frame"
 
 
 def progress_chain(src: str, dst: str, duration: float, bar: dict[str, Any], w: int, h: int, fps: float) -> list[str]:

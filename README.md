@@ -10,7 +10,7 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 ### Motion graphics, marcas e revisão (v0.4)
 
-- **Galeria de templates** (aba Cortes): 10 estilos prontos em `templates/*.json`, preview 9:16 ao vivo e ajustes rápidos. Os templates da categoria *Motion* (Dark Grid Neon, Gráfico de Metas, Split Duplo + Lista, Roteiro / Wireframe) usam o motor **Remotion**: os mesmos componentes React aparecem no preview e são renderizados como camada transparente que o FFmpeg compõe sobre o vídeo (o encoder AMD continua sendo usado).
+- **Galeria de templates** (aba Cortes): 28 estilos prontos em `templates/*.json`, separados por nicho (Jogos, Vlog, Comida, Aventura, Podcast, Fitness, Humor, Esportes, Beleza, Tech, Música, Motivacional, Educação, Negócios, Notícias), preview 9:16 ao vivo e ajustes rápidos. Os templates da categoria *Motion* (Dark Grid Neon, Gráfico de Metas, Split Duplo + Lista, Roteiro / Wireframe) usam o motor **Remotion**: os mesmos componentes React aparecem no preview e são renderizados como camada transparente que o FFmpeg compõe sobre o vídeo (o encoder AMD continua sendo usado).
 - **Zona segura**: no preview, guias das áreas cobertas pelos botões do Reels, TikTok e Shorts, com aviso se a legenda ou o gancho ficarem embaixo delas.
 - **Perfis de Marca** (menu Marcas): cores, fonte, logo como marca d'água e volume (LUFS) por canal/cliente, aplicados em 1 clique na galeria.
 - **Revisão rápida** (botão Revisar em cada corte): checklist automático pré-post (1080x1920, FPS, -14 LUFS, pico, tela preta no início/fim, silêncio no começo) e comparação de áudio Original x Masterizado.
@@ -86,7 +86,7 @@ ClipForge\
 │  ├─ app\worker.py         fila de jobs (1 por vez) com progresso no SQLite
 │  ├─ app\core\             ffmpeg, transcribe, subtitles (ASS/SRT/VTT), audio_chain, luts, download (yt-dlp)
 │  ├─ app\modules\captions.py
-│  ├─ app\modules\clips\    highlights (nota viral), reframe (rosto → crop 9:16), pipeline
+│  ├─ app\modules\clips\    highlights (nota viral), reframe (câmera virtual: plano fixo, movimentos suaves, corte nas trocas de cena), pipeline
 │  ├─ app\modules\autoedit\ silence, color, motion, pipeline
 │  └─ tests\                testes ponta a ponta
 ├─ frontend\                React + Vite + TypeScript + Tailwind (HUD dark/glass)

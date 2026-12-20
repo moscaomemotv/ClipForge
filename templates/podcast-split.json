@@ -1,6 +1,7 @@
 {
   "id": "podcast-split",
   "name": "Podcast Split / Viral",
+  "niche": "Podcast",
   "category": "Podcast",
   "description": "Tela dividida com os dois lados da conversa, legenda karaokê verde na emenda do meio e barra de progresso.",
   "tags": ["split", "karaokê", "barra"],

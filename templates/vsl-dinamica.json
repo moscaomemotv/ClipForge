@@ -1,6 +1,7 @@
 {
   "id": "vsl-dinamica",
   "name": "VSL Dinâmica",
+  "niche": "Negócios",
   "category": "Vendas",
   "description": "Ritmo de anúncio: 2 palavras por vez, destaque verde-dinheiro, punch-ins frequentes com flash e barra grossa.",
   "tags": ["vendas", "punch forte", "barra"],

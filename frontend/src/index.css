@@ -9,6 +9,12 @@
 @font-face { font-family: "Poppins"; font-weight: 700; src: url("/fonts/Poppins-Bold.ttf"); }
 @font-face { font-family: "Instrument Serif"; font-style: italic; src: url("/fonts/InstrumentSerif-Italic.ttf"); }
 @font-face { font-family: "Poppins"; font-weight: 600; src: url("/fonts/Poppins-SemiBold.ttf"); }
+@font-face { font-family: "Luckiest Guy"; src: url("/fonts/LuckiestGuy-Regular.ttf"); }
+@font-face { font-family: "Bangers"; src: url("/fonts/Bangers-Regular.ttf"); }
+@font-face { font-family: "Russo One"; src: url("/fonts/RussoOne-Regular.ttf"); }
+@font-face { font-family: "Permanent Marker"; src: url("/fonts/PermanentMarker-Regular.ttf"); }
+@font-face { font-family: "Pacifico"; src: url("/fonts/Pacifico-Regular.ttf"); }
+@font-face { font-family: "Archivo Black"; src: url("/fonts/ArchivoBlack-Regular.ttf"); }
 
 @theme {
   --font-hud: "Bebas Neue", "Montserrat", system-ui, sans-serif;
