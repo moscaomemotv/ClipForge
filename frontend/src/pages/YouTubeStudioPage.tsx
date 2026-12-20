@@ -19,7 +19,7 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
   const [musicOn, setMusicOn] = useState(true)
   const [musicFile, setMusicFile] = useState('')
   const [musicVol, setMusicVol] = useState<number | null>(null)
-  const [narr, setNarr] = useState({ enabled: false, text: '', voice: 'pt-BR-AntonioNeural', rate: 0 })
+  const [narr, setNarr] = useState({ enabled: false, text: '', voice: '', rate: 0 })
   const [thumbTexts, setThumbTexts] = useState(['', '', ''])
   const [accent, setAccent] = useState('#FFE600')
   const [model, setModel] = useState('small')
@@ -77,11 +77,12 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
           </Field>
           <p className="mt-2 text-xs text-slate-500">Redução de ruído, EQ, compressor, de-esser e volume padrão do YouTube (-14 LUFS).</p>
           <div className="mt-3 border-t border-slate-800 pt-3">
-            <Toggle label="Narração com voz de IA no início" hint="Grátis (voz neural do Edge). Precisa de internet só para gerar." checked={narr.enabled} onChange={(v) => setNarr({ ...narr, enabled: v })} />
+            <Toggle label="Narração com voz de IA no início" hint="Grátis. Vozes locais funcionam offline; troque a voz padrão ou clone a sua na área Voz." checked={narr.enabled} onChange={(v) => setNarr({ ...narr, enabled: v })} />
             {narr.enabled && (
               <div className="grid gap-2">
                 <textarea className="field min-h-20" placeholder="Ex.: Você não vai acreditar no que aconteceu nesse vídeo..." value={narr.text} onChange={(e) => setNarr({ ...narr, text: e.target.value })} />
                 <select className="field" value={narr.voice} onChange={(e) => setNarr({ ...narr, voice: e.target.value })}>
+                  <option value="">Minha voz padrão{opts?.tts_default ? ` (${opts.tts_voices[opts.tts_default] ?? opts.tts_default})` : ''}</option>
                   {opts && Object.entries(opts.tts_voices).map(([id, l]) => <option key={id} value={id}>{l}</option>)}
                 </select>
                 <Range label="Velocidade" value={narr.rate} min={-30} max={30} unit="%" onChange={(v) => setNarr({ ...narr, rate: v })} />

@@ -62,6 +62,28 @@ Com o login ligado, a versão da Vercel mostra um botão para abrir o ClipForge 
 
 Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook Score): [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
+### Área Voz: trocar a voz da IA, clonar a sua voz e texto em voz (v0.6)
+
+Nova área **Voz** no menu, com 3 páginas:
+
+| Página | O que faz |
+| --- | --- |
+| **Vozes da IA** | Escolhe a voz **padrão** de toda narração gerada por IA (Estúdio do YouTube e Texto em voz), com prévia de áudio, velocidade, tom e emoção. |
+| **Clonar voz** | Grava 10 a 20 s pelo microfone (ou envia um áudio/vídeo) e cria uma voz clonada que pode virar a padrão dos próximos vídeos. Exige declarar que a voz é sua ou que você tem autorização de quem gravou. |
+| **Texto em voz** | Texto livre ou **roteiro** (`[pausa 2]`, `Nome: fala` com uma voz por personagem, `[voz: ...]`). Baixa MP3/WAV ou aplica num vídeo (narrar por cima com o som original abaixando, ou substituir o áudio). |
+
+Motores (todos gratuitos):
+
+- **Piper** (local, offline, CPU): vozes Faber, Cadu, Jeff e Edresson em PT-BR. Cada voz baixa ~60 MB no 1º uso para `models/piper`; depois gera em ~1 s.
+- **Edge** (online, sem chave): Francisca, Thalita, Antônio e Macério. Precisa de internet só na hora de gerar (o texto vai para o serviço da Microsoft).
+- **Chatterbox Multilingual** (Resemble AI, licença MIT) para a **clonagem**, 100% local na CPU (funciona com GPU AMD). É opcional e fica num ambiente Python separado (`engines/clone`) para não pesar o app: o botão "Instalar motor de clonagem" baixa ~1,5 GB (PyTorch CPU) e o 1º uso baixa o modelo (~3 GB) para `models/hf`. Depois funciona offline. Num PC de 4 núcleos, 8 s de fala levaram ~35 s (mais ~20 s para carregar o modelo na 1ª vez de cada sessão).
+
+Segurança e privacidade da voz clonada:
+
+- A amostra fica só no PC (`data/voices/<usuário>`), nunca sai por `/files` nem vai para a nuvem, e cada usuário só vê as próprias vozes.
+- A confirmação (tipo, nome do dono da voz, texto declarado, data/hora, IP, impressão digital SHA-256 da amostra) fica no `meta.json` da voz e num livro de registro que só cresce (`data/voices/consentimentos.jsonl`). Apagar a voz apaga a amostra, mas não o registro.
+- Todo áudio gerado (e o vídeo, quando aplicado) leva nos metadados `comment=Voz sintética gerada por IA (ClipForge)`, `synthetic_voice=true` e `ai_generated=true`; a voz clonada também recebe a marca-d'água inaudível Perth do Chatterbox.
+
 ## Instalar (uma vez)
 
 1. Dê dois cliques em `scripts\instalar.bat`.

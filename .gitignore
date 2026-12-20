@@ -20,3 +20,4 @@ assets/music/**/*.wav
 assets/music/**/*.m4a
 # tutorial: arquivos gerados (refaça com frontend/intro/README.md)
 frontend/intro/public/
+engines/clone/.venv/
