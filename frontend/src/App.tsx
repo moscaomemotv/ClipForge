@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
-  Share2, Wand, Wrench, SquarePlay, AudioLines, Mic, UserRound, Camera as Instagram, Music2, ThumbsUp, Flame, Crown } from 'lucide-react'
+  Share2, Wand, Wrench, SquarePlay, AudioLines, Mic, UserRound, Camera as Instagram, Music2, ThumbsUp, Flame, Crown, Smartphone } from 'lucide-react'
 import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
 import { setCloudUser } from './lib/cloud'
 import { LoginPage } from './pages/LoginPage'
@@ -19,9 +19,11 @@ import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
 import { BrandsPage } from './pages/BrandsPage'
 import { ClonePage, TtsPage, VoicesPage } from './pages/VoicePages'
+// editor no proprio aparelho: carregado so quando aberto (Whisper + WebCodecs sao pesados)
+const DevicePage = lazy(() => import('./pages/DevicePage').then((m) => ({ default: m.DevicePage })))
 
 export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
-  | 'voice' | 'clone' | 'tts' | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
+  | 'voice' | 'clone' | 'tts' | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud' | 'device'
 type Area = 'youtube' | 'social' | 'voice' | 'tools'
 
 const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
@@ -45,6 +47,7 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'clone', label: 'Clonar voz', icon: UserRound, area: 'voice' },
   { id: 'tts', label: 'Texto em voz', icon: AudioLines, area: 'voice' },
   { id: 'home', label: 'Painel', icon: LayoutDashboard, area: 'tools' },
+  { id: 'device', label: 'No aparelho', icon: Smartphone, area: 'tools' },
   { id: 'clips', label: 'Cortes', icon: Scissors, area: 'tools' },
   { id: 'captions', label: 'Legendas', icon: Captions, area: 'tools' },
   { id: 'autoedit', label: 'Auto-Editor', icon: Wand, area: 'tools' },
@@ -60,6 +63,7 @@ export default function App() {
   // Site publicado (Vercel) sem resposta do motor: NAO da para saber se o login esta ligado,
   // entao mostra a tela de conexao em vez de abrir o app como se fosse "sem login".
   const [unreachable, setUnreachable] = useState(false)
+  const [deviceOnly, setDeviceOnly] = useState(false)
   const loadAuth = useCallback(() => api.authConfig().then((c) => { setUnreachable(false); setAuth(c); setCloudUser(c.enabled, c.user) })
     .catch(() => {
       if (engineBase() !== '') { setUnreachable(true); setAuth(null) }
@@ -76,7 +80,9 @@ export default function App() {
     return () => window.removeEventListener(LOGIN_EVENT, loadAuth)
   }, [loadAuth])
 
-  if (unreachable) return <EngineConnect />
+  // sem motor: o editor no proprio aparelho funciona sozinho (sem login, que vive no motor)
+  if (unreachable && deviceOnly) return <Shell auth={{ enabled: false, providers: {}, user: null }} onLogout={() => setDeviceOnly(false)} />
+  if (unreachable) return <EngineConnect onDevice={() => { location.hash = 'device'; setDeviceOnly(true) }} />
   if (!auth) return null
   if (auth.enabled && !auth.user) {
     return <LoginPage cfg={auth} onLogged={(user) => { setAuth({ ...auth, user }); setCloudUser(true, user) }} />
@@ -187,7 +193,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
           <div className="md:hidden"><TutorialButton compact onClick={() => setTutorial('ajuda')} /></div>
         </header>
         {tutorial && <TutorialModal userId={auth.user?.id} primeiraVez={tutorial === 'primeira'} onClose={() => setTutorial(null)} />}
-        {offline && page !== 'cloud' && <EngineOffline />}
+        {offline && page !== 'cloud' && page !== 'device' && <EngineOffline go={() => setPage('device')} />}
         <OAuthNotice />
         {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
         {page === 'shorts' && <SocialPage platforms={platforms} reload={reloadAccounts} fixed={['youtube']} />}
@@ -201,6 +207,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
         {page === 'clone' && <ClonePage />}
         {page === 'tts' && <TtsPage />}
         {page === 'home' && <Dashboard go={setPage} />}
+        {page === 'device' && <Suspense fallback={<p className="text-sm text-slate-400">Carregando o editor...</p>}><DevicePage /></Suspense>}
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
@@ -228,7 +235,7 @@ function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
 }
 
 /** Site da Vercel antes de achar o motor do PC: nada funciona sem ele, entao nao mostra o app. */
-function EngineConnect() {
+function EngineConnect({ onDevice }: { onDevice: () => void }) {
   const [url, setUrl] = useState(engineBase())
   return (
     <div className="relative z-10 grid min-h-full place-items-center p-4">
@@ -255,16 +262,23 @@ function EngineConnect() {
           <input className="field !w-56 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />
           <button className="btn btn-ghost !py-1" onClick={() => { setEngineBase(url); location.reload() }}>Salvar</button>
         </div>
+        <div className="mt-4 border-t border-white/10 pt-4">
+          <p className="text-xs text-slate-400">Sem o PC por perto? Vídeos curtos podem ser editados aqui mesmo, no aparelho.</p>
+          <button className="btn btn-primary mt-2 !py-1" onClick={onDevice}>Editar neste aparelho</button>
+        </div>
       </div>
     </div>
   )
 }
 
-function EngineOffline() {
+function EngineOffline({ go }: { go: () => void }) {
   const [url, setUrl] = useState(engineBase() || 'http://127.0.0.1:8000')
   return (
     <div className="mb-5 rounded-xl border border-amber-400/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
-      <p className="font-semibold">O motor do ClipForge não está respondendo.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold">O motor do ClipForge no PC não está respondendo.</p>
+        <button className="btn btn-primary !py-1" onClick={go}>Editar neste aparelho</button>
+      </div>
       <p className="mt-1 text-amber-200/80">
         O processamento (FFmpeg e Whisper) roda no seu PC. Abra <code className="font-mono">scripts\iniciar.bat</code> e
         aguarde; esta página conecta sozinha. No Chrome, se aparecer um pedido para acessar dispositivos da rede local, clique em Permitir.
