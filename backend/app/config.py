@@ -9,6 +9,29 @@ import os
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]          # .../ClipForge
+
+
+def _load_env_file(path: Path) -> None:
+    """Le o arquivo .env da raiz (CHAVE=valor). Variaveis ja definidas no sistema tem prioridade.
+
+    Os segredos (client secrets do Google/Meta/TikTok, chave de criptografia) ficam SO aqui,
+    no seu PC: nunca vao para o frontend nem para o repositorio (.env esta no .gitignore).
+    """
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        k, v = k.strip().removeprefix("export ").strip(), v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
+_load_env_file(Path(os.getenv("CLIPFORGE_ENV_FILE", ROOT_DIR / ".env")))
 BACKEND_DIR = ROOT_DIR / "backend"
 DATA_DIR = Path(os.getenv("CLIPFORGE_DATA_DIR", ROOT_DIR / "data")).resolve()
 MEDIA_DIR = DATA_DIR / "media"
@@ -40,10 +63,37 @@ ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
     "CLIPFORGE_ALLOWED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
 ).split(",") if o.strip()]
-ALLOWED_ORIGIN_REGEX = os.getenv("CLIPFORGE_ALLOWED_ORIGIN_REGEX", r"https://([a-z0-9-]+\.)*vercel\.app")
+# So o projeto "clip-forge" da Vercel (producao e previews). Antes era qualquer *.vercel.app,
+# o que deixava qualquer site da Vercel mandar comandos para o motor no seu PC.
+ALLOWED_ORIGIN_REGEX = os.getenv("CLIPFORGE_ALLOWED_ORIGIN_REGEX", r"https://clip-forge[a-z0-9-]*\.vercel\.app")
+
+# ---------------------------------------------------------------- conta (login) e redes sociais
+# Login: Supabase Auth, conversado SO pelo backend (o navegador recebe apenas um cookie httpOnly).
+# A chave publishable/anon e publica por design; a protecao dos dados vem do RLS no Supabase.
+SUPABASE_URL = os.getenv("CLIPFORGE_SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("CLIPFORGE_SUPABASE_ANON_KEY", "")
+# auto = liga o login quando SUPABASE_URL e a chave estao no .env | on | off
+LOGIN_MODE = os.getenv("CLIPFORGE_LOGIN", "auto").lower()
+AUTH_ENABLED = LOGIN_MODE == "on" or (LOGIN_MODE == "auto" and bool(SUPABASE_URL and SUPABASE_ANON_KEY))
+SESSION_DAYS = int(os.getenv("CLIPFORGE_SESSION_DAYS", "30"))
+# Chave que criptografa os tokens das redes no disco. Vazio = gerada em data/.secret_key na 1a execucao.
+SECRET_KEY = os.getenv("CLIPFORGE_SECRET_KEY", "")
+# Endereco publico do motor usado nos redirecionamentos OAuth (cadastre o mesmo nos apps do Google/Meta/TikTok).
+PUBLIC_URL = os.getenv("CLIPFORGE_PUBLIC_URL", "").rstrip("/")
+
+GOOGLE_CLIENT_ID = os.getenv("CLIPFORGE_GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("CLIPFORGE_GOOGLE_CLIENT_SECRET", "")
+META_APP_ID = os.getenv("CLIPFORGE_META_APP_ID", "")
+META_APP_SECRET = os.getenv("CLIPFORGE_META_APP_SECRET", "")
+META_GRAPH_VERSION = os.getenv("CLIPFORGE_META_GRAPH_VERSION", "v23.0")
+TIKTOK_CLIENT_KEY = os.getenv("CLIPFORGE_TIKTOK_CLIENT_KEY", "")
+TIKTOK_CLIENT_SECRET = os.getenv("CLIPFORGE_TIKTOK_CLIENT_SECRET", "")
+
+SFX_DIR = ASSETS_DIR / "sfx"
+MUSIC_DIR = ASSETS_DIR / "music"
 
 HOST = os.getenv("CLIPFORGE_HOST", "127.0.0.1")
 PORT = int(os.getenv("CLIPFORGE_PORT", "8000"))
 
-for d in (DATA_DIR, MEDIA_DIR, OUTPUT_DIR, MODELS_DIR, FONTS_DIR, LUTS_DIR, TEMPLATES_DIR):
+for d in (DATA_DIR, MEDIA_DIR, OUTPUT_DIR, MODELS_DIR, FONTS_DIR, LUTS_DIR, TEMPLATES_DIR, SFX_DIR, MUSIC_DIR):
     d.mkdir(parents=True, exist_ok=True)

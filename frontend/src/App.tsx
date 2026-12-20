@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react'
-import { BadgeCheck, Captions, Cloud, LayoutDashboard, ListChecks, Scissors, Wand } from 'lucide-react'
-import { api, engineBase, setEngineBase, type Presets } from './lib/api'
+import { useCallback, useEffect, useState } from 'react'
+import { BadgeCheck, Captions, Clapperboard, Cloud, ImageIcon, LayoutDashboard, Link2, ListChecks, LogOut, Scissors,
+  Share2, Wand, Wrench, SquarePlay } from 'lucide-react'
+import { api, engineBase, LOGIN_EVENT, setEngineBase, type AuthConfig, type Presets } from './lib/api'
+import { setCloudUser } from './lib/cloud'
+import { LoginPage } from './pages/LoginPage'
+import { YouTubeStudioPage } from './pages/YouTubeStudioPage'
+import { SocialPage } from './pages/SocialPage'
+import { ThumbnailsPage } from './pages/ThumbnailsPage'
+import { AccountsPanel, OAuthNotice, usePlatforms } from './components/Social'
 import { CloudPage } from './pages/CloudPage'
 import { QueuePage } from './pages/QueuePage'
 import { askNotify } from './lib/notify'
@@ -10,20 +17,57 @@ import { ClipsPage } from './pages/ClipsPage'
 import { AutoEditPage } from './pages/AutoEditPage'
 import { BrandsPage } from './pages/BrandsPage'
 
-export type Page = 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
+export type Page = 'youtube' | 'shorts' | 'thumbs' | 'channel' | 'social'
+  | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud'
+type Area = 'youtube' | 'social' | 'tools'
 
-const NAV: { id: Page; label: string; icon: any }[] = [
-  { id: 'home', label: 'Painel', icon: LayoutDashboard },
-  { id: 'clips', label: 'Cortes', icon: Scissors },
-  { id: 'captions', label: 'Legendas', icon: Captions },
-  { id: 'autoedit', label: 'Auto-Editor', icon: Wand },
-  { id: 'brands', label: 'Marcas', icon: BadgeCheck },
-  { id: 'queue', label: 'Fila', icon: ListChecks },
-  { id: 'cloud', label: 'Nuvem', icon: Cloud },
+const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
+  { id: 'youtube', label: 'YouTube', icon: SquarePlay, color: 'text-red-400' },
+  { id: 'social', label: 'Redes Sociais', icon: Share2, color: 'text-fuchsia-300' },
+  { id: 'tools', label: 'Ferramentas', icon: Wrench, color: 'text-cyan-300' },
 ]
 
+const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
+  { id: 'youtube', label: 'Estúdio', icon: Clapperboard, area: 'youtube' },
+  { id: 'shorts', label: 'Shorts', icon: Scissors, area: 'youtube' },
+  { id: 'thumbs', label: 'Thumbnails', icon: ImageIcon, area: 'youtube' },
+  { id: 'channel', label: 'Canal', icon: Link2, area: 'youtube' },
+  { id: 'social', label: 'Redes', icon: Share2, area: 'social' },
+  { id: 'home', label: 'Painel', icon: LayoutDashboard, area: 'tools' },
+  { id: 'clips', label: 'Cortes', icon: Scissors, area: 'tools' },
+  { id: 'captions', label: 'Legendas', icon: Captions, area: 'tools' },
+  { id: 'autoedit', label: 'Auto-Editor', icon: Wand, area: 'tools' },
+  { id: 'brands', label: 'Marcas', icon: BadgeCheck, area: 'tools' },
+  { id: 'queue', label: 'Fila', icon: ListChecks, area: 'tools' },
+  { id: 'cloud', label: 'Nuvem', icon: Cloud, area: 'tools' },
+]
+const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', tools: 'home' }
+
 export default function App() {
-  const [page, setPage] = useState<Page>(() => (location.hash.slice(1) as Page) || 'home')
+  const [auth, setAuth] = useState<AuthConfig | null>(null)
+  const loadAuth = useCallback(() => api.authConfig().then((c) => { setAuth(c); setCloudUser(c.enabled, c.user) })
+    .catch(() => setAuth({ enabled: false, providers: {}, user: null })), [])
+  useEffect(() => { loadAuth() }, [loadAuth])
+  useEffect(() => {
+    window.addEventListener(LOGIN_EVENT, loadAuth)
+    return () => window.removeEventListener(LOGIN_EVENT, loadAuth)
+  }, [loadAuth])
+
+  if (!auth) return null
+  if (auth.enabled && !auth.user) {
+    return <LoginPage cfg={auth} onLogged={(user) => { setAuth({ ...auth, user }); setCloudUser(true, user) }} />
+  }
+  return <Shell auth={auth} onLogout={async () => { await api.logout().catch(() => {}); loadAuth() }} />
+}
+
+function Shell({ auth, onLogout }: { auth: AuthConfig; onLogout: () => void }) {
+  const [page, setPage] = useState<Page>(() => {
+    const h = location.hash.slice(1) as Page
+    return NAV.some((n) => n.id === h) ? h : 'youtube'
+  })
+  const area = NAV.find((n) => n.id === page)?.area ?? 'youtube'
+  const nav = NAV.filter((n) => n.area === area)
+  const { platforms, load: reloadAccounts } = usePlatforms()
   const [presets, setPresets] = useState<Presets | null>(null)
   const [offline, setOffline] = useState(false)
 
@@ -70,7 +114,16 @@ export default function App() {
             <p className="text-[10px] uppercase tracking-[.18em] text-slate-500">pós-produção local</p>
           </div>
         </div>
-        {NAV.map((n) => (
+        <div className="mb-3 grid gap-1 rounded-xl bg-slate-950/50 p-1">
+          {AREAS.map((a) => (
+            <button key={a.id} onClick={() => setPage(FIRST[a.id])} title={a.label}
+              className={`flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold uppercase tracking-wider transition lg:justify-start
+                ${area === a.id ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-300'}`}>
+              <a.icon className={`h-4 w-4 shrink-0 ${area === a.id ? a.color : ''}`} /><span className="hidden lg:inline">{a.label}</span>
+            </button>
+          ))}
+        </div>
+        {nav.map((n) => (
           <button key={n.id} onClick={() => setPage(n.id)} title={n.label}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition
               ${page === n.id ? 'bg-gradient-to-r from-cyan-400/20 to-fuchsia-500/10 text-cyan-100 shadow-[inset_2px_0_0_#22d3ee]' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
@@ -81,28 +134,48 @@ export default function App() {
             <span className="hidden lg:inline">{n.label}</span>
           </button>
         ))}
-        <div className="mt-auto hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.4 · motor local</div>
+        <div className="mt-auto grid gap-2">
+          {auth.user && (
+            <div className="flex items-center gap-2 rounded-xl bg-slate-950/50 p-2">
+              {auth.user.avatar ? <img src={auth.user.avatar} referrerPolicy="no-referrer" className="h-8 w-8 rounded-full" />
+                : <span className="grid h-8 w-8 place-items-center rounded-full bg-cyan-400/20 text-sm font-bold text-cyan-100">{auth.user.name.slice(0, 1).toUpperCase()}</span>}
+              <span className="hidden min-w-0 flex-1 truncate text-xs text-slate-300 lg:block" title={auth.user.email ?? auth.user.phone ?? ''}>{auth.user.name}</span>
+              <button title="Sair" className="text-slate-500 hover:text-rose-300" onClick={onLogout}><LogOut className="h-4 w-4" /></button>
+            </div>
+          )}
+          <div className="hidden px-2 text-[10px] uppercase tracking-widest text-slate-600 lg:block">v0.5 · motor local</div>
+        </div>
       </aside>
       <main className="min-w-0 flex-1 p-3 pb-24 md:p-4 md:pb-4 md:pl-0">
         <header className="mb-5 flex items-end justify-between">
           <div>
-            <p className="label">Módulo</p>
+            <p className="label">{AREAS.find((a) => a.id === area)?.label}</p>
             <h1 className="font-hud text-3xl tracking-wider md:text-4xl">{NAV.find((n) => n.id === page)?.label}</h1>
           </div>
           <div className="scan hidden h-px w-1/3 md:block" />
         </header>
         {offline && page !== 'cloud' && <EngineOffline />}
+        <OAuthNotice />
+        {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
+        {page === 'shorts' && <SocialPage platforms={platforms} reload={reloadAccounts} fixed={['youtube']} />}
+        {page === 'thumbs' && <ThumbnailsPage />}
+        {page === 'channel' && <AccountsPanel only={['youtube']} title="Canal do YouTube" platforms={platforms} reload={reloadAccounts} />}
+        {page === 'social' && <SocialPage platforms={platforms} reload={reloadAccounts} />}
         {page === 'home' && <Dashboard go={setPage} />}
         {page === 'clips' && <ClipsPage presets={presets} />}
         {page === 'captions' && <CaptionsPage presets={presets} />}
         {page === 'autoedit' && <AutoEditPage presets={presets} />}
         {page === 'brands' && <BrandsPage />}
         {page === 'queue' && <QueuePage go={setPage} />}
-        {page === 'cloud' && <CloudPage />}
+        {page === 'cloud' && <CloudPage enabled={auth.enabled} user={auth.user} />}
       </main>
       {/* celular: menu fixo embaixo */}
       <nav className="glass !fixed !bg-slate-950/90 backdrop-blur-xl inset-x-2 bottom-2 z-20 flex justify-around px-1 py-1.5 md:hidden">
-        {NAV.map((n) => (
+        <button onClick={() => setPage(FIRST[AREAS[(AREAS.findIndex((a) => a.id === area) + 1) % AREAS.length].id])}
+          className="flex flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] text-slate-300">
+          {(() => { const A = AREAS.find((a) => a.id === area)!; return <><A.icon className={`h-5 w-5 ${A.color}`} />Área</> })()}
+        </button>
+        {nav.map((n) => (
           <button key={n.id} onClick={() => setPage(n.id)}
             className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] ${page === n.id ? 'bg-cyan-400/15 text-cyan-100' : 'text-slate-400'}`}>
             <n.icon className="h-5 w-5" />{n.label}

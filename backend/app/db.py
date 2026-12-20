@@ -35,6 +35,34 @@ def init_db() -> None:
                 updated_at REAL NOT NULL
             )"""
         )
+        # Sessoes de login: so o hash do cookie + tokens do Supabase cifrados (ver security.py)
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS sessions (
+                id_hash TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                profile TEXT NOT NULL DEFAULT '{}',
+                tokens TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                expires_at REAL NOT NULL
+            )"""
+        )
+        # Contas das redes vinculadas. tokens = JSON cifrado; o resto e so para exibir.
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS social_accounts (
+                id TEXT PRIMARY KEY,
+                owner TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                avatar TEXT,
+                extra TEXT NOT NULL DEFAULT '{}',
+                tokens TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                UNIQUE (owner, platform, account_id)
+            )"""
+        )
+        c.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
         # Jobs que estavam rodando quando o app fechou nao vao terminar sozinhos.
         c.execute(
             "UPDATE jobs SET status='error', error='Interrompido (o app foi fechado)' "
@@ -82,3 +110,21 @@ def list_jobs(limit: int = 50) -> list[dict[str, Any]]:
     with _lock, _conn() as c:
         rows = c.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
     return [_row(r) for r in rows]  # type: ignore[misc]
+
+
+# ------------------------------------------------------------------ sessoes e contas
+
+def execute(sql: str, args: tuple = ()) -> None:
+    with _lock, _conn() as c:
+        c.execute(sql, args)
+
+
+def fetchone(sql: str, args: tuple = ()) -> dict[str, Any] | None:
+    with _lock, _conn() as c:
+        r = c.execute(sql, args).fetchone()
+    return dict(r) if r else None
+
+
+def fetchall(sql: str, args: tuple = ()) -> list[dict[str, Any]]:
+    with _lock, _conn() as c:
+        return [dict(r) for r in c.execute(sql, args).fetchall()]

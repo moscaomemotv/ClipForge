@@ -9,6 +9,6 @@ export default defineConfig({
   server: {
     port: 5173,
     fs: { allow: ['..'] },   // templates/*.json da raiz entram no bundle como reserva
-    proxy: { '/api': api, '/files': api },
+    proxy: { '/api': api, '/files': api, '/auth': api, '/accounts': api },
   },
 })

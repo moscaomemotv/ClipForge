@@ -33,8 +33,8 @@ O preview usa as mesmas regras: `lib/templates.ts` espelha `effects.py` (tempos 
 | Item | Onde encaixa |
 | --- | --- |
 | Rabiscos (círculo/strikethrough), checklist com check verde, cards Antes x Depois, badges pop, tipografia cinética, recorte de fundo | Novos componentes em `frontend/src/motion/layers/` + tipo em `LAYER_TYPES`. Recorte de fundo (rembg/MediaPipe) vira um passo em `core/` que gera um vídeo com alfa para o slot. |
-| **Redes Sociais** (OAuth YouTube/Instagram/TikTok, capas, agendamento) | `backend/app/modules/social/` (oauth.py, youtube.py, instagram.py, tiktok.py, covers.py, scheduler.py) + tabela `posts` no SQLite e tokens criptografados localmente (Supabase opcional). Agendamento usa a mesma fila do `worker.py`. Variáveis em `.env` (documentar em `.env.example`). |
-| SFX automático | `assets/sfx/` + `core/sfx.py`: cada camada já sabe seus tempos (entradas de itens, punch-ins); o pipeline gera `adelay`+`amix`. |
+| **Redes Sociais** (feito na v0.5) | `app/accounts.py` (OAuth Google/Meta/TikTok, tokens cifrados em `social_accounts`), `app/publish.py` (YouTube resumível + thumbnail + agendamento, Instagram Reels resumível, TikTok Direct Post/inbox), `modules/social/pipeline.py` (pacote de cortes por rede). Login em `app/auth.py` (Supabase Auth via backend, cookie httpOnly) e cofre em `app/security.py`. Pendente: Facebook Reels, fila de agendamento própria para Instagram/TikTok. |
+| SFX automático (feito na v0.5 para a área YouTube) | `core/sfx.py` gera a biblioteca; `modules/youtube/pipeline.py` encaixa os sons nos zooms/cortes do Auto-Editor, mistura trilha com ducking (sidechaincompress) e narração. Pendente: usar nos Cortes/templates de motion. |
 | Auto-ducking | `core/audio_chain.py`: trilha com `sidechaincompress` usando a voz como sidechain. |
 | Fila em lote | Já existe (`worker.py` + página Fila); falta só o envio de vários vídeos de uma vez. |
 | B-roll e ícones | `data/broll/` indexado por palavras; busca Pexels/Pixabay opcional com chave no `.env`; entra como camada (`brollCard`). |

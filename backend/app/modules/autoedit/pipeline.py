@@ -82,6 +82,8 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         out_segments.append((acc, acc + b - a))
         acc += b - a
     new_duration = acc
+    report["cut_times"] = [round(a, 3) for a, _ in out_segments[1:]]
+    report["segments"] = [[round(a, 3), round(b, 3)] for a, b in segments]
     report.update(output_duration=round(new_duration, 2), cuts=max(0, len(segments) - 1),
                   removed_seconds=round(duration - new_duration, 2))
     words_out = remap_words(words, segments) if words else []
@@ -136,6 +138,9 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         if zp:
             vf.append(zp)
         report["zooms"] = len(plan)
+        # momentos usados pela area YouTube para encaixar efeitos sonoros
+        report["zoom_times"] = [round(z["s"], 3) for z in plan if z.get("ramp", 0) > 0]
+        report["jumpcut_times"] = [round(z["s"], 3) for z in plan if not z.get("ramp")]
     vf += motion.finishing_filters(bool(o["fx"]["vignette"]), bool(o["fx"]["sharpen"]))
 
     # 7. titulo + legendas (um unico .ass)
