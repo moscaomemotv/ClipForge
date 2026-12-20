@@ -63,9 +63,12 @@ ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
     "CLIPFORGE_ALLOWED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
 ).split(",") if o.strip()]
-# So o projeto "clip-forge" da Vercel (producao e previews). Antes era qualquer *.vercel.app,
-# o que deixava qualquer site da Vercel mandar comandos para o motor no seu PC.
-ALLOWED_ORIGIN_REGEX = os.getenv("CLIPFORGE_ALLOWED_ORIGIN_REGEX", r"https://clip-forge[a-z0-9-]*\.vercel\.app")
+# So o projeto "clip-forge" da Vercel do marcelo: producao (URL fixa clip-forge-rose.vercel.app) e
+# previews do time marcelo-0a91. Antes aceitava qualquer "clip-forge*.vercel.app", inclusive de outras pessoas.
+ALLOWED_ORIGIN_REGEX = os.getenv(
+    "CLIPFORGE_ALLOWED_ORIGIN_REGEX",
+    r"https://clip-forge-rose\.vercel\.app|https://clip-forge-[a-z0-9-]+-marcelo-0a91\.vercel\.app",
+)
 
 # ---------------------------------------------------------------- conta (login) e redes sociais
 # Login: Supabase Auth, conversado SO pelo backend (o navegador recebe apenas um cookie httpOnly).

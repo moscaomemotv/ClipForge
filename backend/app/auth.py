@@ -213,9 +213,17 @@ def access_token(request: Request) -> str:
     return tok["access_token"]
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+
 def _set_session_cookie(resp: Response, request: Request, raw: str) -> None:
-    resp.set_cookie(COOKIE, raw, max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
-                    secure=request.url.scheme == "https", path="/")
+    """No PC (127.0.0.1) o cookie vai com SameSite=None; Secure, para o site fixo da Vercel tambem
+    conseguir usar o motor ja logado (o navegador aceita Secure em 127.0.0.1). Pela rede (celular, http)
+    o Secure seria recusado, entao la fica Lax."""
+    loopback = (request.url.hostname or "") in LOOPBACK_HOSTS
+    resp.set_cookie(COOKIE, raw, max_age=config.SESSION_DAYS * 86400, httponly=True,
+                    samesite="none" if loopback else "lax",
+                    secure=loopback or request.url.scheme == "https", path="/")
 
 
 def base_url(request: Request) -> str:
@@ -232,9 +240,14 @@ def _safe_next(nxt: str | None) -> str:
 # ------------------------------------------------------------------ rotas
 
 @router.get("/config")
-def auth_config(request: Request) -> dict[str, Any]:
-    return {"enabled": config.AUTH_ENABLED, "providers": provider_settings(),
-            "user": current_user(request) if config.AUTH_ENABLED else None}
+def auth_config(request: Request) -> JSONResponse:
+    user = current_user(request) if config.AUTH_ENABLED else None
+    resp = JSONResponse({"enabled": config.AUTH_ENABLED, "providers": provider_settings(), "user": user})
+    origin = request.headers.get("origin")
+    if user and not origin:
+        # renova o cookie (e o converte para SameSite=None em sessoes antigas) quando o app abre no PC
+        _set_session_cookie(resp, request, request.cookies.get(COOKIE, ""))
+    return resp
 
 
 @router.get("/me")
