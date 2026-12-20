@@ -101,7 +101,11 @@ export const api = {
 
   // redes e YouTube
   accounts: () => req<{ platforms: Platform[] }>('GET', '/api/accounts'),
-  connectUrl: (platform: string) => engine(`/accounts/connect/${platform}`),
+  connectUrl: (platform: string, popup = false) => engine(`/accounts/connect/${platform}${popup ? '?popup=1' : ''}`),
+  oauthApps: () => req<{ apps: OAuthApp[]; can_edit: boolean }>('GET', '/api/accounts/apps'),
+  saveOAuthApp: (provider: string, client_id: string, client_secret: string) =>
+    req<{ ok: boolean; configured: boolean }>('PUT', `/api/accounts/apps/${provider}`, { client_id, client_secret }),
+  deleteOAuthApp: (provider: string) => req('DELETE', `/api/accounts/apps/${provider}`),
   disconnect: (id: string) => req('DELETE', `/api/accounts/${id}`),
   youtubeOptions: () => req<YoutubeOptions>('GET', '/api/youtube/options'),
   youtubeEdit: (body: any) => req<Job>('POST', '/api/youtube/edit', body),
@@ -122,6 +126,9 @@ export const api = {
 export type Account = { id: string; platform: string; account_id: string; name: string; avatar: string | null; extra: any }
 export type Platform = { id: string; label: string; publish: boolean; help: string; provider: string | null
   configured: boolean; redirect_uri: string | null; accounts: Account[] }
+export type OAuthApp = { id: string; label: string; id_label: string; secret_label: string
+  links: { label: string; url: string }[]; steps: string[]; configured: boolean; source: 'env' | 'tela' | null
+  client_id_hint: string; redirect_uri: string }
 export type Network = { label: string; max_dur: number; ideal: [number, number]; tip: string }
 export type StyleInfo = { label: string; emoji: string; description: string; voice: string
   sfx: { zoom: string[]; cut: string[]; intro: string | null; density: number; volume: number }
