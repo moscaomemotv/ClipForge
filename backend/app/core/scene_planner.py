@@ -588,6 +588,14 @@ def plan(words: list[dict[str, Any]], duration: float, intensity: str = "equilib
         if sc["zoom"] == "punch" and cfg["zoom_k"] < 0.8:
             sc["zoom"] = "light"
     taken.sort(key=lambda s: s["start"])
+    if tl["source"] == "script":   # roteiro: sem buracos entre cenas (o vazio estica a cena anterior)
+        for a, b in zip(taken, taken[1:]):
+            if 0 < b["start"] - a["end"] < 1.2:
+                a["end"] = b["start"]
+        if taken and taken[0]["start"] > 0:
+            taken[0]["start"] = 0.0
+        if taken and duration - taken[-1]["end"] < 1.2:
+            taken[-1]["end"] = _r(duration)
     for i, sc in enumerate(taken, 1):
         sc["id"] = f"s{i}"
     tl["scenes"] = taken

@@ -88,6 +88,8 @@ def test_modo_roteiro_cobre_tudo():
     imgs = [s for s in tl["scenes"] if s["type"] == "image"]
     assert all(s["end"] - s["start"] <= 6.5 for s in imgs)
     assert all({"query", "image", "kenburns"} <= set(s["data"]) for s in imgs)
+    for a, b in zip(tl["scenes"], tl["scenes"][1:]):
+        assert b["start"] - a["end"] < 1.2      # sem buracos pequenos
     covered = sum(s["end"] - s["start"] for s in tl["scenes"])
     assert covered >= DUR * 0.85
 
