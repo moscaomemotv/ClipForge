@@ -129,11 +129,11 @@ function EngineOffline() {
           O celular precisa estar no mesmo Wi-Fi.
         </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {location.protocol === 'https:' && <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="label">Endereço do motor</span>
         <input className="field !w-64 !py-1" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="btn btn-ghost !py-1" onClick={() => { setEngineBase(url); location.reload() }}>Salvar</button>
-      </div>
+      </div>}
     </div>
   )
 }
