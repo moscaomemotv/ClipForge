@@ -78,3 +78,9 @@ input[type=checkbox] { accent-color: #22d3ee; width: 1rem; height: 1rem; }
 @keyframes scan { from { background-position: -40% 0 } to { background-position: 140% 0 } }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(148,163,184,.25); border-radius: 10px; }
+
+/* animacoes da legenda no preview (espelham as tags \t do ASS) */
+@keyframes cf-pop { 0% { transform: scale(.75) } 60% { transform: scale(1.06) } 100% { transform: scale(1) } }
+@keyframes cf-word { 0% { transform: scale(.7) } 60% { transform: scale(1.1) } 100% { transform: scale(1) } }
+@keyframes cf-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cf-hook { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }

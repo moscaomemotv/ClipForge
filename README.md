@@ -4,7 +4,7 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 | Módulo | O que faz |
 | --- | --- |
-| **Cortes Automáticos** | Link do YouTube ou vídeo longo → transcrição por palavra → nota de "potencial viral" → cortes 9:16 seguindo o rosto, com legenda dinâmica e áudio em -14 LUFS. |
+| **Cortes Automáticos** | Link do YouTube ou vídeo longo → transcrição por palavra → nota de "potencial viral" → cortes 9:16 seguindo o rosto (ou split de podcast), com **galeria de templates visuais** (legenda + punch-in, flash, barra de progresso e gancho no topo, com preview ao vivo) e áudio em -14 LUFS. |
 | **Legendagem** | Transcrição PT-BR por palavra, editor visual (texto, destaque, fonte, cor, pop/karaokê, posição segura) e exportação MP4 legendado, .SRT, .VTT e .ASS. |
 | **Auto-Editor** | Corta silêncios com micro-fades, corrige exposição/contraste/balanço de branco/saturação, aplica LUT, zooms nos jump cuts e em frases de ênfase, vinheta, nitidez, título animado e master de áudio (passa-alta, redução de ruído, EQ vocal, compressor, de-esser, loudnorm -14 LUFS em 2 passes). |
 
@@ -18,6 +18,7 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 
 - `scripts\iniciar.bat` abre o ClipForge em http://127.0.0.1:8000.
 - `scripts\transcrever.bat` (arraste um vídeo em cima) gera só a transcrição em JSON.
+- `scripts\referencia.bat` (arraste um vídeo de referência) extrai frames e uma folha de contato para clonar o estilo num template novo. Veja [templates/README.md](templates/README.md).
 - `scripts\testar.bat` roda os testes ponta a ponta com um vídeo sintético.
 - `scripts\dev.bat` abre o modo desenvolvimento (API com auto-reload + Vite com hot reload).
 

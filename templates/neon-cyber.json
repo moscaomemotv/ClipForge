@@ -1,0 +1,22 @@
+{
+  "id": "neon-cyber",
+  "name": "Neon Cyber",
+  "category": "Neon",
+  "description": "Uma palavra por vez no centro com brilho neon ciano, pulsos de zoom e flash rápido. Games, tech e música.",
+  "tags": ["neon", "palavra única", "flash"],
+  "accent": "#00F0FF",
+  "reframe": "auto",
+  "caption": {
+    "font": "Bebas Neue", "size": 136, "bold": false, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#FF2BD6", "outline_color": "#00F0FF", "outline": 5, "shadow": 0,
+    "box": false, "position": "middle", "margin_v": 0, "margin_h": 6,
+    "animation": "word", "words_per_block": 1, "max_chars": 14, "glow": 8
+  },
+  "motion": {
+    "zoom": {"mode": "pulse", "intensity": 1.2, "interval": 2.5},
+    "transition": {"type": "flash", "intensity": 0.35},
+    "progress_bar": {"enabled": true, "color": "#00F0FF", "height": 10, "position": "bottom"},
+    "hook": {"enabled": true, "text": "auto", "duration": 3.0, "style": "glow", "bg": "#FF2BD6",
+             "color": "#FFFFFF", "font": "Bebas Neue", "size": 84, "position_v": 9, "uppercase": true}
+  }
+}

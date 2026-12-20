@@ -1,0 +1,22 @@
+{
+  "id": "minimalista-clean",
+  "name": "Minimalista Clean",
+  "category": "Clean",
+  "description": "Frase inteira em caixa translúcida, fade suave e push-in lento. Elegante para educação e lifestyle.",
+  "tags": ["fade", "caixa", "push lento"],
+  "accent": "#E2E8F0",
+  "reframe": "auto",
+  "caption": {
+    "font": "Poppins", "size": 54, "bold": true, "uppercase": false,
+    "primary": "#FFFFFF", "highlight": "#FFFFFF", "outline_color": "#000000", "outline": 0, "shadow": 0,
+    "box": true, "box_color": "#0B0F19", "box_opacity": 0.55, "position": "bottom", "margin_v": 16, "margin_h": 9,
+    "animation": "fade", "words_per_block": 7, "max_chars": 30, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "push", "intensity": 0.6, "interval": 6.0},
+    "transition": {"type": "none", "intensity": 0.0},
+    "progress_bar": {"enabled": true, "color": "#FFFFFF", "height": 6, "position": "top"},
+    "hook": {"enabled": true, "text": "auto", "duration": 2.5, "style": "plain", "bg": "#000000",
+             "color": "#FFFFFF", "font": "Poppins", "size": 50, "position_v": 9, "uppercase": false}
+  }
+}

@@ -32,6 +32,7 @@ DEFAULT_STYLE: dict[str, Any] = {
     "animation": "highlight",   # none | fade | pop | highlight | karaoke | word
     "words_per_block": 3,
     "max_chars": 22,
+    "glow": 0,                  # desfoque do contorno (brilho neon); 0 = sem brilho
 }
 
 PRESETS: dict[str, dict[str, Any]] = {
@@ -187,7 +188,8 @@ def _wrap(words: list[str], max_chars: int) -> list[int]:
 
 
 def to_ass(blocks: list[dict[str, Any]], width: int, height: int,
-           style: dict[str, Any] | None = None, extra_events: list[str] | None = None) -> str:
+           style: dict[str, Any] | None = None, extra_events: list[str] | None = None,
+           extra_styles: list[str] | None = None) -> str:
     st = resolve_style(style)
     scale = min(width, height) / 1080
     size = int(round(st["size"] * scale))
@@ -198,6 +200,8 @@ def to_ass(blocks: list[dict[str, Any]], width: int, height: int,
     margin_h = int(width * st["margin_h"] / 100)
     anim = st["animation"]
     upper = st["uppercase"]
+    glow = float(st.get("glow") or 0) * scale
+    glow_tag = f"{{\\blur{glow:.1f}}}" if glow > 0 else ""
     hl = _tag_color(st["highlight"])
     base = _tag_color(st["primary"])
 
@@ -222,7 +226,7 @@ YCbCr Matrix: TV.709
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Main,{st['font']},{size},{primary},{secondary},{out_col},{back_col},{-1 if st['bold'] else 0},0,0,0,100,100,0,0,{border_style},{outline},{shadow},{align},{margin_h},{margin_h},{margin_v},1
-Style: Title,{st['font']},{int(size * 1.15)},{ass_color('#FFFFFF')},{ass_color('#FFFFFF')},{ass_color('#000000')},{ass_color('#000000', 0.5)},-1,0,0,0,100,100,0,0,1,{outline},{shadow},8,{margin_h},{margin_h},{int(height * 0.08)},1
+{chr(10).join(extra_styles or []) + chr(10) if extra_styles else ""}Style: Title,{st['font']},{int(size * 1.15)},{ass_color('#FFFFFF')},{ass_color('#FFFFFF')},{ass_color('#000000')},{ass_color('#000000', 0.5)},-1,0,0,0,100,100,0,0,1,{outline},{shadow},8,{margin_h},{margin_h},{int(height * 0.08)},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -231,7 +235,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
     def ev(s: float, e: float, text: str, layer: int = 0) -> None:
         if e - s >= 0.01:
-            events.append(f"Dialogue: {layer},{_ts_ass(s)},{_ts_ass(e)},Main,,0,0,0,,{text}")
+            events.append(f"Dialogue: {layer},{_ts_ass(s)},{_ts_ass(e)},Main,,0,0,0,,{glow_tag}{text}")
 
     for b in blocks:
         words = [(_esc(w["w"].upper() if upper else w["w"]), w) for w in b["words"]]

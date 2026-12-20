@@ -121,6 +121,44 @@ def test_clips_vertical_source(vertical):
     assert (info["width"], info["height"]) == (1080, 1920)
 
 
+@pytest.mark.parametrize("tid", ["hormozi-impacto", "minimalista-clean", "podcast-split", "neon-cyber",
+                                 "noticia-manchete", "vsl-dinamica"])
+def test_clip_templates(horizontal, tid):
+    from app.core import templates
+
+    assert templates.get(tid), f"template {tid} nao carregou"
+    res = clips.job_clip_render(Ctx("t-" + tid), {"media_id": horizontal["id"], "start": 2, "end": 10,
+                                                   "template": tid, "title": "Ninguem te conta isso",
+                                                   "motion": {"zoom": {"intensity": 1.2}}})
+    info = ffmpeg.probe(_out(res["video"]))
+    assert (info["width"], info["height"]) == (1080, 1920)
+    assert abs(info["duration"] - 8) < 0.5
+    assert res["mode"] == templates.get(tid)["reframe"] or res["mode"] == "center"
+
+
+def test_template_effects_and_save(tmp_path, monkeypatch):
+    from app import config
+    from app.core import templates
+    from app.modules.clips import effects
+
+    words = fake_transcript(12)["segments"][0]["words"] + fake_transcript(12)["segments"][2]["words"]
+    for mode in ("punch", "pulse"):
+        ev = effects.zoom_events(words, 12, {"mode": mode, "intensity": 1, "interval": 2})
+        assert ev and all(e["e"] > e["s"] for e in ev)
+        assert "zoompan" in effects.zoom_filter(ev, 1080, 1920, 30)
+    assert effects.zoom_events(words, 12, {"mode": "none"}) == []
+    st, evs = effects.hook_ass(templates.normalize_motion({"hook": {"enabled": True}})["hook"], "Titulo teste", 1080, 1920)
+    assert st[0].startswith("Style: Hook") and "Hook" in evs[0]
+    # salvar um template novo pela API interna
+    monkeypatch.setattr(config, "TEMPLATES_DIR", tmp_path)
+    t = templates.save({"id": "Meu Clone!", "name": "Clone", "caption": {"font": "Anton", "lixo": 1},
+                        "motion": {"zoom": {"mode": "voar", "intensity": 99}}})
+    assert t["id"] == "meu-clone" and (tmp_path / "meu-clone.json").exists()
+    got = templates.get("meu-clone")
+    assert got["caption"]["font"] == "Anton" and "lixo" not in got["caption"]
+    assert got["motion"]["zoom"] == {"mode": "none", "intensity": 2.0, "interval": 3.0}
+
+
 def test_autoedit(horizontal):
     res = autoedit.job_autoedit(Ctx("x4"), {"media_id": horizontal["id"], "options": {
         "captions": {"enabled": True, "style": {"preset": "highlight"}},

@@ -1,0 +1,22 @@
+{
+  "id": "podcast-split",
+  "name": "Podcast Split / Viral",
+  "category": "Podcast",
+  "description": "Tela dividida com os dois lados da conversa, legenda karaokê verde na emenda do meio e barra de progresso.",
+  "tags": ["split", "karaokê", "barra"],
+  "accent": "#39FF14",
+  "reframe": "split",
+  "caption": {
+    "font": "Anton", "size": 82, "bold": false, "uppercase": true,
+    "primary": "#FFFFFF", "highlight": "#39FF14", "outline_color": "#000000", "outline": 7, "shadow": 3,
+    "box": false, "position": "middle", "margin_v": 0, "margin_h": 6,
+    "animation": "karaoke", "words_per_block": 4, "max_chars": 22, "glow": 0
+  },
+  "motion": {
+    "zoom": {"mode": "pulse", "intensity": 0.6, "interval": 4.0},
+    "transition": {"type": "none", "intensity": 0.0},
+    "progress_bar": {"enabled": true, "color": "#39FF14", "height": 12, "position": "bottom"},
+    "hook": {"enabled": true, "text": "auto", "duration": 3.0, "style": "box", "bg": "#000000",
+             "color": "#FFFFFF", "font": "Anton", "size": 58, "position_v": 6, "uppercase": true}
+  }
+}

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config, db, lan, worker
-from .core import ffmpeg, media, subtitles
+from .core import ffmpeg, media, subtitles, templates
 from .modules import captions
 from .modules.autoedit import color as ae_color
 from .modules.autoedit import pipeline as ae_pipeline
@@ -67,6 +67,30 @@ def presets() -> dict[str, Any]:
             "fonts": subtitles.FONT_FILES, "luts": ae_color.list_luts(),
             "autoedit_defaults": ae_pipeline.DEFAULTS,
             "whisper_models": ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]}
+
+
+@app.get("/api/templates")
+def list_templates() -> list[dict[str, Any]]:
+    return templates.load_all()
+
+
+class TemplateSave(BaseModel):
+    id: str
+    name: str
+    category: str = "Meus templates"
+    description: str = ""
+    tags: list[str] = Field(default_factory=list)
+    accent: str | None = None
+    reframe: str = "auto"
+    caption: dict[str, Any] = Field(default_factory=dict)
+    motion: dict[str, Any] = Field(default_factory=dict)
+    sample: str | None = None
+    reference: dict[str, Any] | None = None
+
+
+@app.post("/api/templates")
+def save_template(body: TemplateSave) -> dict[str, Any]:
+    return templates.save(body.model_dump())
 
 
 @app.get("/api/lan")
@@ -251,9 +275,11 @@ class ClipsReq(BaseModel):
     n_clips: int = Field(5, ge=1, le=20)
     min_dur: float = Field(20, ge=5, le=120)
     max_dur: float = Field(60, ge=10, le=180)
-    reframe: str = "auto"          # auto | center | fit
+    reframe: str = "auto"          # auto | center | fit | split
     captions: bool = True
     style: dict[str, Any] | None = None
+    template: str | None = None    # id de um template da pasta /templates
+    motion: dict[str, Any] | None = None
     model: str | None = None
 
 
@@ -273,6 +299,9 @@ class ClipRenderReq(BaseModel):
     reframe: str = "auto"
     captions: bool = True
     style: dict[str, Any] | None = None
+    template: str | None = None
+    motion: dict[str, Any] | None = None
+    title: str | None = None       # texto do gancho quando o template usa "auto"
 
 
 @app.post("/api/clips/render")

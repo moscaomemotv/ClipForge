@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Archive, Check, Copy, Download, Flame, Link2, Scissors, Upload, RotateCw } from 'lucide-react'
+import { Archive, Check, Copy, Download, Flame, Link2, Palette, Scissors, Upload, RotateCw } from 'lucide-react'
 import { api, fmtTime, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
 import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../components/ui'
+import { TemplateStudio } from '../components/TemplateStudio'
+import { choicePayload, youtubeThumb, type TemplateChoice } from '../lib/templates'
 
 const LAST_CLIPS = 'clipforge.lastClips'
+const LAST_TEMPLATE = 'clipforge.template'
 
 type Clip = { index: number; start: number; end: number; duration: number; score: number; title: string
   text: string; video: string; thumb: string | null; mode: string; features: Record<string, number> }
@@ -15,8 +18,11 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
   const [source, setSource] = useState<'url' | 'file'>('url')
   const [url, setUrl] = useState('')
   const [media, setMedia] = useState<Media | null>(null)
-  const [opts, setOpts] = useState({ n_clips: 5, min_dur: 20, max_dur: 60, reframe: 'auto', captions: true,
-    preset: 'viral', model: 'small' })
+  const [opts, setOpts] = useState({ n_clips: 5, min_dur: 20, max_dur: 60, captions: true, model: 'small' })
+  const [tpl, setTpl] = useState<TemplateChoice | null>(() => {
+    try { return JSON.parse(localStorage.getItem(LAST_TEMPLATE) || 'null') } catch { return null }
+  })
+  useEffect(() => { if (tpl) localStorage.setItem(LAST_TEMPLATE, JSON.stringify(tpl)) }, [tpl])
   const [error, setError] = useState<string | null>(null)
   const [clips, setClips] = useState<Clip[]>([])
   const [mediaId, setMediaId] = useState<string | null>(null)
@@ -46,15 +52,16 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
     try {
       const j = await api.runClips({
         url: source === 'url' ? url : undefined, media_id: source === 'file' ? media?.id : undefined,
-        n_clips: opts.n_clips, min_dur: opts.min_dur, max_dur: opts.max_dur, reframe: opts.reframe,
-        captions: opts.captions, style: { preset: opts.preset }, model: opts.model,
+        n_clips: opts.n_clips, min_dur: opts.min_dur, max_dur: opts.max_dur,
+        captions: opts.captions, model: opts.model, ...(tpl ? choicePayload(tpl) : {}),
       })
       localStorage.setItem(LAST_CLIPS, j.id)
       job.setJob(j)
     } catch (e: any) { setError(e.message) }
   }
 
-  const ready = source === 'url' ? /^https?:\/\//.test(url.trim()) : !!media
+  const ready = (source === 'url' ? /^https?:\/\//.test(url.trim()) : !!media) && !!tpl
+  const previewBg = source === 'url' ? youtubeThumb(url) : media?.thumb ?? null
 
   return (
     <div className="grid gap-5">
@@ -71,25 +78,17 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
           <Range label="Quantidade de cortes" value={opts.n_clips} min={1} max={15} onChange={(v) => set('n_clips', v)} />
           <Range label="Duração mínima" value={opts.min_dur} min={10} max={90} unit="s" onChange={(v) => set('min_dur', v)} />
           <Range label="Duração máxima" value={opts.max_dur} min={20} max={180} unit="s" onChange={(v) => set('max_dur', Math.max(v, opts.min_dur + 5))} />
-          <Field label="Enquadramento 9:16">
-            <select className="field" value={opts.reframe} onChange={(e) => set('reframe', e.target.value)}>
-              <option value="auto">Seguir o rosto (automático)</option>
-              <option value="center">Centralizado</option>
-              <option value="fit">Vídeo inteiro + fundo desfocado</option>
-            </select>
-          </Field>
-          <Field label="Estilo da legenda">
-            <select className="field" value={opts.preset} onChange={(e) => set('preset', e.target.value)}>
-              {Object.keys(presets?.presets ?? { viral: 1 }).map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </Field>
           <Field label="Modelo Whisper">
             <select className="field" value={opts.model} onChange={(e) => set('model', e.target.value)}>
               {(presets?.whisper_models ?? ['small']).map((m) => <option key={m}>{m}</option>)}
             </select>
           </Field>
         </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+      </Card>
+
+      <Card title="Estilo visual" icon={<Palette className="h-5 w-5" />}>
+        <TemplateStudio value={tpl} onChange={setTpl} background={previewBg} />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
           <Toggle label="Legendas dinâmicas" checked={opts.captions} onChange={(v) => set('captions', v)} />
           <button className="btn btn-primary" disabled={!ready || job.running} onClick={run}><Flame className="h-4 w-4" />Gerar cortes</button>
         </div>
@@ -105,14 +104,14 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
       )}
       {clips.length > 0 && mediaId && (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {clips.map((c) => <ClipCard key={c.index} clip={c} mediaId={mediaId} opts={opts} />)}
+          {clips.map((c) => <ClipCard key={c.index} clip={c} mediaId={mediaId} captions={opts.captions} tpl={tpl} />)}
         </div>
       )}
     </div>
   )
 }
 
-function ClipCard({ clip, mediaId, opts }: { clip: Clip; mediaId: string; opts: any }) {
+function ClipCard({ clip, mediaId, captions, tpl }: { clip: Clip; mediaId: string; captions: boolean; tpl: TemplateChoice | null }) {
   const [start, setStart] = useState(clip.start)
   const [end, setEnd] = useState(clip.end)
   const [video, setVideo] = useState(clip.video)
@@ -136,7 +135,8 @@ function ClipCard({ clip, mediaId, opts }: { clip: Clip; mediaId: string; opts: 
         <DownloadLink href={video}><Download className="h-4 w-4" />Baixar</DownloadLink>
         <CopyPost clip={clip} />
         <button className="btn btn-ghost" disabled={job.running} onClick={async () =>
-          job.setJob(await api.renderClip({ media_id: mediaId, start, end, reframe: opts.reframe, captions: opts.captions, style: { preset: opts.preset } }))}>
+          job.setJob(await api.renderClip({ media_id: mediaId, start, end, captions, title: clip.title, ...(tpl ? choicePayload(tpl) : {}) }))}
+          title="Renderiza de novo com o início/fim e o template atuais">
           <RotateCw className="h-4 w-4" />Refazer
         </button>
       </div>
