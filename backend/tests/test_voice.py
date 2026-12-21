@@ -44,7 +44,7 @@ def fake_piper(text, name, out_wav, rate=0, progress=None):
 
 def tags(path: Path) -> dict[str, str]:
     out = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(path)],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     return {k.lower(): v for k, v in json.loads(out)["format"].get("tags", {}).items()}
 
 
