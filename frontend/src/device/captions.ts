@@ -132,3 +132,14 @@ function roundRect(ctx: any, x: number, y: number, w: number, h: number, r: numb
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r)
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fill()
 }
+
+/** Legenda em .srt (abre no CapCut, Premiere, YouTube...). */
+export function toSrt(words: Word[], perBlock = 7, maxChars = 42): string {
+  const ts = (t: number) => {
+    const ms = Math.max(0, Math.round(t * 1000))
+    const p = (n: number, l = 2) => String(n).padStart(l, '0')
+    return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`
+  }
+  return buildBlocks(words, perBlock, maxChars, 0.8, 5)
+    .map((b, i) => `${i + 1}\n${ts(b.s)} --> ${ts(b.e)}\n${b.words.map((w) => w.w).join(' ').trim()}\n`).join('\n')
+}
