@@ -119,7 +119,7 @@ export function TextToVideoPage({ platforms }: { platforms: Platform[] }) {
             <Field label="Título do vídeo (opcional)"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: 3 erros que travam seus vídeos" /></Field>
             {narr === 'tts' && (
               <Field label={kind === 'script' ? 'Cole o roteiro (cada linha vira uma frase)' : 'Descreva a ideia em uma ou duas frases'}
-                hint={kind === 'idea' ? 'Com o Ollama aberto no PC, a ideia vira roteiro por IA local. Sem ele, o app monta um roteiro-base para você ajustar no storyboard.'
+                hint={kind === 'idea' ? 'O app monta um roteiro-base para você ajustar no storyboard.'
                   : 'Use "Primeiro / Segundo", "antes / depois", "não faça" e números: o diretor transforma isso em lista, comparação, risco e destaque.'}>
                 <textarea className="field min-h-48 font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} maxLength={12000}
                   placeholder={kind === 'script' ? 'Você está perdendo dinheiro com vídeos longos demais.\nPrimeiro: corte os silêncios do começo.\n...' : 'Como editar vídeos curtos que prendem a atenção'} />

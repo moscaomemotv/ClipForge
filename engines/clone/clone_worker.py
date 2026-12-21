@@ -34,7 +34,7 @@ def load():
     if MODEL is None:
         import torch
 
-        threads = int(os.getenv("CLIPFORGE_CLONE_THREADS", "0")) or max(1, (os.cpu_count() or 4) - 1)
+        threads = int(os.getenv("CLIPFORGE_CLONE_THREADS") or os.getenv("CLIPFORGE_CPUS") or 0) or max(1, (os.cpu_count() or 4) - 1)
         torch.set_num_threads(threads)
         import perth
 

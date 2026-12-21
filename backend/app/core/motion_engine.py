@@ -35,13 +35,13 @@ _IMG_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", "
 
 
 def _inline(url: str) -> str | None:
-    """Imagem local pequena vira data: URL (nao depende do servidor estar no ar durante o render)."""
+    """Imagem local vira data: URL: o Chrome do render nao tem o login, entao nao conseguiria abrir /files."""
     import base64
 
     path = config.DATA_DIR / url.removeprefix("/files/").split("?")[0]
     mime = _IMG_MIME.get(path.suffix.lower())
     try:
-        if mime and path.is_file() and path.stat().st_size < 3_000_000 and config.DATA_DIR.resolve() in path.resolve().parents:
+        if mime and path.is_file() and path.stat().st_size < 15_000_000 and config.DATA_DIR.resolve() in path.resolve().parents:
             return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
     except OSError:
         return None

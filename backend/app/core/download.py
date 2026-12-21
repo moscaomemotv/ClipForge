@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
+from ..config import CLOUD
+
 
 def download(url: str, dest_dir: Path, on_progress: Callable[[float, str], None] | None = None) -> tuple[Path, str]:
     import yt_dlp
@@ -25,9 +27,16 @@ def download(url: str, dest_dir: Path, on_progress: Callable[[float, str], None]
         "no_warnings": True,
         "progress_hooks": [hook],
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        title = info.get("title") or "video"
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            title = info.get("title") or "video"
+    except yt_dlp.utils.DownloadError as e:
+        m = str(e).lower()
+        if CLOUD and ("not a bot" in m or "sign in to confirm" in m or "http error 403" in m or "http error 429" in m):
+            raise RuntimeError("O YouTube bloqueou o download feito pela nuvem (ele barra servidores). "
+                               "Baixe o video no seu aparelho e envie o arquivo aqui.") from e
+        raise
     files = sorted(dest_dir.glob("download.*"), key=lambda p: p.stat().st_size, reverse=True)
     files = [f for f in files if f.suffix not in (".part", ".ytdl")]
     if not files:

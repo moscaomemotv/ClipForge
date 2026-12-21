@@ -28,7 +28,7 @@ PIPER_VOICES: dict[str, dict[str, str]] = {
     "pt_BR-faber-medium": {"label": "Faber", "gender": "masculina", "desc": "Grave e calmo, bom para narração"},
     "pt_BR-cadu-medium": {"label": "Cadu", "gender": "masculina", "desc": "Jovem e direto"},
     "pt_BR-jeff-medium": {"label": "Jeff", "gender": "masculina", "desc": "Neutro, estilo locutor"},
-    "pt_BR-edresson-low": {"label": "Edresson", "gender": "masculina", "desc": "Leve e rápido (qualidade menor)"},
+    "pt_BR-edresson-medium": {"label": "Edresson", "gender": "masculina", "desc": "Leve e rápido"},
 }
 EDGE_VOICES: dict[str, dict[str, str]] = {
     "pt-BR-FranciscaNeural": {"label": "Francisca", "gender": "feminina", "desc": "Clara e simpática"},

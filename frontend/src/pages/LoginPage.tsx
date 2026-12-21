@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { KeyRound, Loader2, Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react'
-import { api, engineBase, type AuthConfig, type User } from '../lib/api'
+import { ArrowLeft, AudioLines, Captions, Eye, EyeOff, FileVideo, Loader2, Mail, MonitorPlay, Scissors, Smartphone } from 'lucide-react'
+import { api, engineBase, runMode, type AuthConfig, type User } from '../lib/api'
+import type { CloudState } from '../lib/cloudEngine'
 import { ErrorNote } from '../components/ui'
 
 function GoogleIcon() {
@@ -22,158 +23,203 @@ function AppleIcon() {
   )
 }
 
-const SOCIAL = [
-  { id: 'facebook', label: 'Instagram / Facebook', badge: 'IG', title: 'Entrar com a conta Meta (Instagram/Facebook)',
-    bg: 'linear-gradient(135deg,#833ab4,#e1306c 50%,#1877f2)' },
-  { id: 'tiktok', label: 'TikTok', badge: 'TT', title: 'Entrar com o TikTok', bg: 'linear-gradient(135deg,#111,#25f4ee33)' },
-  { id: 'x', label: 'X', badge: 'X', title: 'Entrar com o X (Twitter)', bg: '#000' },
+const OTHERS = [
+  { id: 'facebook', label: 'Facebook' },
+  { id: 'x', label: 'X' },
 ]
 
-export function LoginPage({ cfg, onLogged }: { cfg: AuthConfig; onLogged: (u: User) => void }) {
-  const [mode, setMode] = useState<'phone' | 'email'>(cfg.providers?.phone ? 'phone' : 'email')
-  const [value, setValue] = useState('')
+const FEATURES = [
+  { icon: Scissors, text: 'Cortes virais em 9:16, com o rosto sempre no quadro' },
+  { icon: Captions, text: 'Legendas em português, palavra por palavra' },
+  { icon: AudioLines, text: 'Silêncios fora, cor corrigida e áudio masterizado' },
+  { icon: FileVideo, text: 'Roteiro que vira vídeo narrado' },
+]
+
+/** Amostra do resultado: um corte vertical com a legenda andando palavra por palavra. */
+function ClipSample() {
+  const words = ['ESSE', 'CORTE', 'SAIU', 'SOZINHO']
+  const [on, setOn] = useState(0)
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = setInterval(() => setOn((i) => (i + 1) % words.length), 520)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div aria-hidden className="relative aspect-[9/16] w-44 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-slate-700 to-slate-950">
+      <div className="absolute left-1/2 top-[24%] h-16 w-16 -translate-x-1/2 rounded-full bg-slate-400/60" />
+      <div className="absolute left-1/2 top-[46%] h-40 w-36 -translate-x-1/2 rounded-t-[4rem] bg-slate-500/50" />
+      <p className="absolute inset-x-3 top-[62%] text-center text-2xl leading-[1.05]"
+        style={{ fontFamily: 'Montserrat Black, sans-serif', textShadow: '0 2px 0 #000, 0 0 10px #000' }}>
+        {words.map((w, i) => <span key={w} className="mx-0.5 inline-block" style={{ color: i === on ? '#facc15' : '#fff' }}>{w}</span>)}
+      </p>
+      <div className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
+        <div className="h-full bg-cyan-300 transition-[width] duration-500" style={{ width: `${((on + 1) / words.length) * 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
+type Mode = 'password' | 'link' | 'phone'
+
+export function LoginPage({ cfg, cloud = 'ready', onRetry, onLogged, onBrowser }: {
+  cfg: AuthConfig | null; cloud?: CloudState; onRetry?: () => void
+  onLogged: (u: User) => void; onBrowser?: () => void
+}) {
+  const [mode, setMode] = useState<Mode>('password')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [code, setCode] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(new URLSearchParams(location.search).get('auth_error'))
-  const p = cfg.providers || {}
-  // o login cria um cookie do proprio motor; na versao publicada (Vercel) ele precisa ser feito no PC
-  const remote = engineBase() !== ''
-  const target = mode === 'phone' ? { phone: value } : { email: value }
-  const [viaLink, setViaLink] = useState(false)
+  const p = cfg?.providers ?? {}
+  const others = OTHERS.filter((o) => p[o.id] === true)
+  const viaPc = runMode() === 'pc'
 
-  // Site da Vercel: o login e feito no motor do PC (outra aba); esta pagina percebe e entra sozinha.
+  // Entrou em outra aba (link do e-mail ou motor do PC): esta aba percebe e entra tambem.
+  const waiting = viaPc || (mode === 'link' && !!sentTo)
   useEffect(() => {
-    if (!remote) return
-    const t = setInterval(() => {
-      api.authConfig().then((c) => { if (c.user) onLogged(c.user) }).catch(() => {})
-    }, 2500)
+    if (!waiting) return
+    const t = setInterval(() => { api.authConfig().then((c) => { if (c.user) done(c.user) }).catch(() => {}) }, 2500)
     return () => clearInterval(t)
-  }, [remote])
+  }, [waiting])
 
-  // Entrou pelo link do e-mail em outra aba: esta aba percebe e entra tambem.
-  useEffect(() => {
-    if (!sentTo || !viaLink) return
-    const t = setInterval(() => {
-      api.authConfig().then((c) => { if (c.user) { history.replaceState(null, '', location.pathname + location.hash); onLogged(c.user) } }).catch(() => {})
-    }, 2500)
-    return () => clearInterval(t)
-  }, [sentTo, viaLink])
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault(); setError(null); setBusy(true)
-    try { const r = await api.sendCode(target); setViaLink(!!r.link); setSentTo(r.sent_to); setCode('') } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+  function done(u: User) {
+    history.replaceState(null, '', location.pathname + location.hash)
+    onLogged(u)
   }
-  async function verify(e: React.FormEvent) {
+  function go(m: Mode) { setMode(m); setSentTo(null); setCode(''); setError(null) }
+  async function run(e: React.FormEvent, fn: () => Promise<void>) {
     e.preventDefault(); setError(null); setBusy(true)
-    try {
-      const r = await api.verifyCode(mode === 'phone' ? { phone: sentTo! } : { email: sentTo! }, code)
-      history.replaceState(null, '', location.pathname + location.hash)
-      onLogged(r.user)
-    } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+    try { await fn() } catch (err: any) {
+      setError(err instanceof TypeError ? 'Sem conexão. Confira a internet e tente de novo.' : err.message)
+    } finally { setBusy(false) }
+  }
+  const enter = (e: React.FormEvent) => run(e, async () => done((await api.passwordLogin(email.trim(), password)).user))
+  const send = (e: React.FormEvent) => run(e, async () => {
+    const r = await api.sendCode(mode === 'phone' ? { phone } : { email: email.trim() })
+    setSentTo(r.sent_to)
+  })
+  const verify = (e: React.FormEvent) => run(e, async () =>
+    done((await api.verifyCode(mode === 'phone' ? { phone: sentTo! } : { email: sentTo! }, code)).user))
+  const spin = busy && <Loader2 className="h-4 w-4 animate-spin" />
+
+  let form: React.ReactNode
+  if (viaPc) {
+    form = (
+      <div className="grid gap-4 text-sm text-slate-300">
+        <p>Você está usando a força do seu PC. Entre na aba que abrir e volte: esta página continua sozinha.</p>
+        <a className="btn btn-primary" href={engineBase() + '/'} target="_blank" rel="noreferrer">Entrar no ClipForge do PC</a>
+      </div>
+    )
+  } else if (cloud === 'off') {
+    form = (
+      <div className="grid gap-4 text-sm text-slate-300">
+        <p>A nuvem não respondeu agora, então não dá para entrar na conta. Você ainda pode cortar, legendar e tirar silêncios direto no navegador.</p>
+        {onBrowser && <button className="btn btn-primary" onClick={onBrowser}>Editar no navegador</button>}
+        <button className="btn btn-ghost" onClick={onRetry}>Tentar de novo</button>
+      </div>
+    )
+  } else if (sentTo) {
+    const link = mode === 'link'
+    form = (
+      <form onSubmit={verify} className="grid gap-4">
+        <button type="button" onClick={() => go(mode)} className="flex items-center gap-1.5 justify-self-start text-sm text-slate-400 hover:text-slate-100">
+          <ArrowLeft className="h-4 w-4" />Voltar
+        </button>
+        {link ? (
+          <div className="text-sm text-slate-300">
+            <p className="text-base font-semibold text-slate-100">Abra o e-mail enviado para {sentTo}</p>
+            <p className="mt-2">Toque no link <b>neste mesmo navegador</b>. Esta página entra sozinha. Se não chegar em um minuto, olhe o spam.</p>
+          </div>
+        ) : <p className="text-sm text-slate-300">Digite o código enviado para <b>{sentTo}</b>.</p>}
+        <label className="grid gap-1.5 text-sm text-slate-300">{link ? 'Se o e-mail trouxe um código, digite aqui' : 'Código'}
+          <input className="field !py-3 text-center font-mono text-xl tracking-[.3em]" autoFocus={!link} inputMode="numeric"
+            autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        </label>
+        <button className={`btn ${link ? 'btn-ghost' : 'btn-primary'}`} disabled={busy || code.length < 4}>{spin}Entrar com o código</button>
+      </form>
+    )
+  } else {
+    form = (
+      <>
+        <form onSubmit={mode === 'password' ? enter : send} className="grid gap-4">
+          {mode === 'phone' ? (
+            <label className="grid gap-1.5 text-sm text-slate-300">Celular com DDD
+              <input className="field !py-3" required type="tel" autoComplete="tel" placeholder="11 91234-5678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+          ) : (
+            <label className="grid gap-1.5 text-sm text-slate-300">E-mail
+              <input className="field !py-3" required type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+          )}
+          {mode === 'password' && (
+            <label className="grid gap-1.5 text-sm text-slate-300">Senha
+              <span className="relative">
+                <input className="field !py-3 !pr-12" required type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" aria-label={show ? 'Esconder senha' : 'Mostrar senha'} onClick={() => setShow((v) => !v)}
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate-400 hover:text-slate-100">
+                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </span>
+            </label>
+          )}
+          <button className="btn btn-primary !py-3" disabled={busy}>
+            {spin}{mode === 'password' ? 'Entrar' : mode === 'link' ? 'Enviar link de entrada' : 'Receber código por SMS'}
+          </button>
+        </form>
+        <div className="mt-4 grid gap-1 text-sm">
+          {mode === 'password'
+            ? <button className="flex min-h-10 items-center gap-2 text-left text-cyan-200 hover:text-cyan-100" onClick={() => go('link')}><Mail className="h-4 w-4 shrink-0" />Primeira vez ou esqueci a senha: entrar com link por e-mail</button>
+            : <button className="flex min-h-10 items-center gap-2 text-left text-cyan-200 hover:text-cyan-100" onClick={() => go('password')}><ArrowLeft className="h-4 w-4" />Entrar com senha</button>}
+          {p.phone && mode !== 'phone' && <button className="flex min-h-10 items-center gap-2 text-left text-cyan-200 hover:text-cyan-100" onClick={() => go('phone')}><Smartphone className="h-4 w-4" />Entrar pelo celular</button>}
+        </div>
+        {(p.google || p.apple || others.length > 0) && (
+          <div className="mt-5 grid gap-2 border-t border-white/10 pt-5">
+            {p.google && <a href={api.loginUrl('google')} className="btn !bg-white !py-3 !text-slate-900 hover:!bg-slate-100"><GoogleIcon />Continuar com Google</a>}
+            {p.apple && <a href={api.loginUrl('apple')} className="btn !bg-black !py-3 !text-white ring-1 ring-white/20"><AppleIcon />Continuar com Apple</a>}
+            {others.map((o) => <a key={o.id} href={api.loginUrl(o.id)} className="btn btn-ghost !py-3">Continuar com {o.label}</a>)}
+          </div>
+        )}
+      </>
+    )
   }
 
   return (
-    <div className="relative z-10 grid min-h-full place-items-center p-4">
-      <div className="glass glass-hud w-full max-w-md p-7">
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/logo.svg" className="h-12 w-12" />
+    <div className="relative z-10 grid min-h-full place-items-center p-4 sm:p-8">
+      <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_26rem] lg:gap-16">
+        <section className="order-2 hidden items-center gap-8 sm:flex lg:order-1">
+          <ClipSample />
           <div>
+            <h1 className="font-hud text-5xl leading-[.95] tracking-wide text-white xl:text-6xl">Do vídeo bruto ao post pronto</h1>
+            <ul className="mt-6 grid gap-3 text-sm text-slate-300">
+              {FEATURES.map((f) => <li key={f.text} className="flex gap-3"><f.icon className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />{f.text}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        <section className="glass order-1 w-full p-6 sm:p-8 lg:order-2">
+          <div className="mb-7 flex items-center gap-3">
+            <img src="/logo.svg" alt="" className="h-11 w-11" />
             <p className="font-hud text-3xl leading-none tracking-widest neon-text">CLIPFORGE</p>
-            <p className="text-xs text-slate-400">Entre para usar as áreas YouTube e Redes Sociais</p>
           </div>
-        </div>
-
-        {remote ? (
-          <div className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-4 text-sm text-amber-100">
-            Por segurança, o login fica guardado no motor do seu PC (cookie protegido, sem tokens no navegador).
-            Clique abaixo, entre na aba que abrir e volte para cá: esta página entra sozinha.
-            <a className="btn btn-primary mt-3 w-full" href={engineBase() + '/'} target="_blank" rel="noreferrer">Entrar pelo motor do PC</a>
-            <p className="mt-3 flex items-center gap-2 text-xs text-amber-200/80">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />Esperando o login...
+          {form}
+          <ErrorNote error={error} />
+          {cloud === 'waking' && !viaPc && (
+            <p role="status" className="mt-5 flex items-start gap-2 text-sm text-slate-400">
+              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-cyan-300" />
+              Ligando a nuvem. Ela descansa quando ninguém usa e pode levar até um minuto para voltar.
             </p>
-            <p className="mt-2 text-xs text-amber-200/70">
-              Se não entrar sozinho (Firefox, Safari, Brave ou janela anônima bloqueiam esse cookie), use o ClipForge
-              direto em <a className="underline" href={engineBase() + '/'}>{engineBase()}</a>.
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="grid gap-2.5">
-              <a href={api.loginUrl('google')} aria-disabled={p.google === false}
-                className={`btn w-full !bg-white !text-slate-900 hover:!bg-slate-100 ${p.google === false ? 'pointer-events-none opacity-40' : ''}`}>
-                <GoogleIcon />Continuar com Google
-              </a>
-              <a href={api.loginUrl('apple')} aria-disabled={p.apple === false}
-                className={`btn w-full !bg-black !text-white ring-1 ring-white/20 hover:!bg-neutral-900 ${p.apple === false ? 'pointer-events-none opacity-40' : ''}`}>
-                <AppleIcon />Continuar com Apple
-              </a>
-              <p className="mt-1 text-center text-[11px] uppercase tracking-widest text-slate-500">ou crie sua conta com uma rede social</p>
-              <div className="grid grid-cols-3 gap-2">
-                {SOCIAL.map((s) => (
-                  <a key={s.id} href={api.loginUrl(s.id)} title={s.title}
-                    className={`btn !px-2 text-xs text-white ring-1 ring-white/15 hover:brightness-110 ${p[s.id] === false ? 'pointer-events-none opacity-40' : ''}`}
-                    style={{ background: s.bg }}>
-                    <span className="font-hud text-base tracking-wider">{s.badge}</span>{s.label}
-                  </a>
-                ))}
-              </div>
-              <p className="text-[11px] text-slate-500">Instagram entra pela conta Meta (Facebook). O Kwai não oferece login para outros apps. Entrar com uma rede só cria sua conta no ClipForge; para publicar nela, vincule depois na área Redes Sociais.</p>
-              {(p.google === false || p.apple === false) && (
-                <p className="text-[11px] text-slate-500">Botões apagados ainda não foram ativados no Supabase (veja o README).</p>
-              )}
-            </div>
-
-            <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-widest text-slate-500">
-              <span className="h-px flex-1 bg-slate-700" />ou com código<span className="h-px flex-1 bg-slate-700" />
-            </div>
-
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-900/60 p-1 text-sm">
-              {([['phone', 'Telefone', Smartphone, p.phone], ['email', 'E-mail', Mail, p.email]] as const).map(([id, label, Icon, on]) => (
-                <button key={id} onClick={() => { setMode(id); setSentTo(null); setValue(''); setError(null) }}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2 ${mode === id ? 'bg-cyan-400/15 text-cyan-100' : 'text-slate-400'} ${on === false ? 'opacity-50' : ''}`}>
-                  <Icon className="h-4 w-4" />{label}
-                </button>
-              ))}
-            </div>
-
-            {!sentTo ? (
-              <form onSubmit={send} className="grid gap-3">
-                <input className="field" required autoComplete={mode === 'phone' ? 'tel' : 'email'} value={value}
-                  type={mode === 'phone' ? 'tel' : 'email'} inputMode={mode === 'phone' ? 'tel' : 'email'}
-                  placeholder={mode === 'phone' ? 'DDD + número (ex.: 11 91234-5678)' : 'voce@email.com'}
-                  onChange={(e) => setValue(e.target.value)} />
-                <button className="btn btn-primary" disabled={busy || !value}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  {mode === 'phone' ? 'Receber código por SMS' : 'Receber link de entrada por e-mail'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={verify} className="grid gap-3">
-                {viaLink ? (
-                  <div className="rounded-xl border border-cyan-400/25 bg-cyan-950/30 p-3 text-sm text-cyan-50">
-                    <p className="flex items-center gap-2 font-semibold"><Mail className="h-4 w-4" />Confira o e-mail enviado para {sentTo}</p>
-                    <p className="mt-1 text-cyan-100/80">Clique em <b>Sign in</b> no e-mail, <b>neste mesmo navegador</b>. Esta tela entra sozinha assim que você clicar.</p>
-                    <p className="mt-2 flex items-center gap-2 text-xs text-cyan-100/60"><Loader2 className="h-3.5 w-3.5 animate-spin" />Aguardando o clique no link… (veja também o spam)</p>
-                  </div>
-                ) : <p className="text-sm text-slate-300">Digite o código enviado para <b>{sentTo}</b>.</p>}
-                {viaLink && <p className="text-xs text-slate-400">Se o e-mail trouxer um código de números, digite aqui:</p>}
-                <input className="field text-center font-mono text-2xl tracking-[.4em]" autoFocus={!viaLink} required inputMode="numeric"
-                  autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-                <button className="btn btn-primary" disabled={busy || code.length < 4}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}Entrar
-                </button>
-                <button type="button" className="text-xs text-slate-400 hover:text-cyan-200" onClick={() => setSentTo(null)}>Trocar {mode === 'phone' ? 'número' : 'e-mail'} ou reenviar</button>
-              </form>
-            )}
-          </>
-        )}
-        <ErrorNote error={error} />
-        <p className="mt-5 flex items-start gap-2 text-[11px] leading-relaxed text-slate-500">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-          Sua sessão é um cookie protegido (httpOnly) que o JavaScript da página não consegue ler. Tokens do Google, YouTube,
-          Instagram e TikTok ficam criptografados no seu PC, nunca no navegador.
-        </p>
+          )}
+          {onBrowser && cloud !== 'off' && (
+            <button onClick={onBrowser} className="mt-5 flex w-full items-center gap-3 border-t border-white/10 pt-5 text-left text-sm text-slate-400 hover:text-slate-100">
+              <MonitorPlay className="h-5 w-5 shrink-0" />
+              <span><b className="font-semibold text-slate-200">Usar sem conta</b><br />Cortes, legendas e silêncios, tudo neste aparelho</span>
+            </button>
+          )}
+        </section>
       </div>
     </div>
   )

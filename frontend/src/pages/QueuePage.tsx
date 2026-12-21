@@ -43,7 +43,7 @@ export function QueuePage({ go }: { go: (p: Page) => void }) {
   return (
     <Card title="Fila e histórico" icon={<ListChecks className="h-5 w-5" />}
       right={<span className="text-xs text-slate-400">{active.length ? `${active.length} em andamento` : 'Motor livre'}</span>}>
-      {err && !jobs && <p className="text-sm text-slate-400">Não consegui falar com o motor local.</p>}
+      {err && !jobs && <p className="text-sm text-slate-400">Não consegui carregar a fila. Tentando de novo...</p>}
       {jobs && jobs.length === 0 && <p className="text-sm text-slate-400">Nada processado ainda. Comece pelos Cortes, Legendas ou Auto-Editor.</p>}
       <div className="grid gap-2">
         {jobs?.map((j) => <Row key={j.id} job={j} go={go} names={names} />)}

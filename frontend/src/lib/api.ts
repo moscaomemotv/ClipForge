@@ -19,11 +19,31 @@ export type Presets = {
   autoedit_defaults: Record<string, any>; whisper_models: string[]
 }
 
-/** Endereco do motor local (backend no PC). Vazio = mesma origem da pagina. */
+// O app instalado no PC abre o site com ?pc=1&engine=http://127.0.0.1:PORTA. Fica aqui (e nao no App)
+// porque o endereco do motor precisa estar decidido antes do primeiro pedido.
+const USE_PC = 'clipforge.usePc'
+;(() => {
+  if (typeof location === 'undefined') return
+  const q = new URLSearchParams(location.search)
+  if (!q.has('pc')) return
+  if (q.get('engine')) setEngineBase(q.get('engine')!)
+  if (q.get('pc') === '0') localStorage.removeItem(USE_PC); else localStorage.setItem(USE_PC, '1')
+  history.replaceState(null, '', location.pathname + location.hash)
+})()
+
+/** Onde o processamento roda: 'cloud' = site publicado, 'pc' = site publicado usando o motor do PC,
+ *  'local' = pagina aberta direto no motor (127.0.0.1, rede de casa ou Vite). */
+export const runMode = (): 'cloud' | 'pc' | 'local' =>
+  location.protocol === 'http:' ? 'local' : localStorage.getItem(USE_PC) === '1' ? 'pc' : 'cloud'
+export function connectPc(on: boolean) {
+  if (on) localStorage.setItem(USE_PC, '1'); else localStorage.removeItem(USE_PC)
+  location.reload()
+}
+
+/** Endereco do motor. Vazio = mesma origem: no PC o proprio motor serve a pagina; no site publicado a
+ *  Vercel repassa /api, /auth, /accounts e /files para a nuvem (vercel.json). */
 export function engineBase(): string {
-  // Pagina em http = servida pelo proprio motor (127.0.0.1, IP da rede no modo celular) ou pelo Vite (proxy):
-  // o motor e a mesma origem. So o site publicado (https, Vercel) precisa apontar para o motor local.
-  if (location.protocol === 'http:') return ''
+  if (runMode() !== 'pc') return ''
   const saved = localStorage.getItem('clipforge.engine')
   return (saved || import.meta.env.VITE_ENGINE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 }
@@ -54,7 +74,7 @@ function absolutize<T>(data: T): T {
 }
 
 export type User = { id: string; role: 'admin' | 'user'; features: Record<string, any>; name: string; email: string | null; phone: string | null; avatar: string | null; provider: string | null }
-export type AuthConfig = { enabled: boolean; providers: Record<string, boolean>; user: User | null }
+export type AuthConfig = { enabled: boolean; providers: Record<string, boolean>; user: User | null; cloud?: boolean }
 
 /** Sessao expirada ou login exigido: o App mostra a tela de login. */
 export const LOGIN_EVENT = 'clipforge:login'
@@ -107,6 +127,9 @@ export const api = {
     req<{ ok: boolean; sent_to: string; link?: boolean }>('POST', `/auth/otp?next=${encodeURIComponent('/' + location.hash)}`, target),
   verifyCode: (target: { phone?: string; email?: string }, code: string) =>
     req<{ ok: boolean; user: User }>('POST', '/auth/verify', { ...target, code }),
+  passwordLogin: (email: string, password: string) =>
+    req<{ ok: boolean; user: User }>('POST', '/auth/password', { email, password }),
+  setPassword: (password: string) => req<{ ok: boolean }>('PUT', '/auth/password', { password }),
   logout: () => req('POST', '/auth/logout'),
   loginUrl: (provider: string) => engine(`/auth/login/${provider}?next=${encodeURIComponent('/' + location.hash)}`),
 
@@ -240,7 +263,34 @@ export async function uploadVoiceSample(file: Blob, filename: string, fields: Re
   return res.json()
 }
 
+/** Nuvem: envia em partes pequenas (limite da Vercel) e repete a parte se a internet falhar. */
+async function uploadInChunks(file: File, onProgress: (p: number) => void): Promise<Media> {
+  const info = { name: file.name || 'video.mp4', size: file.size }
+  const { id, chunk } = await req<{ id: string; chunk: number }>('POST', '/api/uploads', info)
+  let offset = 0
+  let fails = 0
+  while (offset < file.size) {
+    try {
+      const res = await fetch(`/api/uploads/${id}?offset=${offset}`, {
+        method: 'PUT', body: file.slice(offset, offset + chunk), headers: { 'Content-Type': 'application/octet-stream' } })
+      if (res.status === 401) { window.dispatchEvent(new Event(LOGIN_EVENT)); fails = 99 }
+      if (res.status === 404 || res.status === 413) fails = 99
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'Falha no envio')
+      offset = (await res.json()).received
+      fails = 0
+      onProgress(Math.min(0.99, offset / file.size))
+    } catch (e) {
+      if (++fails > 5) throw e instanceof TypeError ? new Error('A internet caiu durante o envio. Tente de novo.') : e
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** fails))
+    }
+  }
+  const media = await req<Media>('POST', `/api/uploads/${id}/finish`, info)
+  onProgress(1)
+  return media
+}
+
 export function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
+  if (runMode() === 'cloud') return uploadInChunks(file, onProgress)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const fd = new FormData()

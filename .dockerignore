@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+data
+models
+installer
+dist
+frontend/dist
+frontend/public/tutorial/*.mp4
+.env
+.env.*

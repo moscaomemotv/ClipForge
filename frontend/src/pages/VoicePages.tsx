@@ -104,7 +104,7 @@ export function VoicesPage() {
         right={saved ? <span className="flex items-center gap-1 text-xs text-emerald-300"><Check className="h-4 w-4" />salvo</span> : null}>
         <p className="mb-4 text-sm text-slate-400">
           A voz marcada como <b className="text-amber-200">padrão</b> é usada em toda narração gerada por IA (Estúdio do YouTube e Texto em voz),
-          a não ser que você escolha outra na hora. Vozes <b>locais</b> rodam no seu PC sem internet; as <b>online</b> precisam de internet só para gerar.
+          a não ser que você escolha outra na hora. Vozes <b>locais</b> são geradas pelo próprio ClipForge; as <b>online</b> usam um serviço gratuito da Microsoft.
         </p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {cards.map((c) => {
@@ -204,7 +204,7 @@ export function ClonePage() {
   }
 
   async function remove(p: VoiceProfile) {
-    if (!window.confirm(`Apagar a voz "${p.name}"? A amostra é removida do PC (o registro de consentimento continua guardado).`)) return
+    if (!window.confirm(`Apagar a voz "${p.name}"? A amostra é apagada (o registro de consentimento continua guardado).`)) return
     await api.voiceDelete(p.id).catch((e) => setError(e.message))
     load()
   }
@@ -216,7 +216,7 @@ export function ClonePage() {
     <div className="grid gap-5">
       <Card title="Motor de clonagem" icon={<Cpu className="h-5 w-5" />}>
         <p className="text-sm text-slate-400">
-          A clonagem roda 100% no seu PC com o <b>{cat?.clone.engine ?? 'Chatterbox Multilingual'}</b>, de código aberto, na CPU (funciona com placa AMD).
+          A clonagem roda no próprio ClipForge com o <b>{cat?.clone.engine ?? 'Chatterbox Multilingual'}</b>, de código aberto. Sua voz não é enviada para outro serviço.
           A amostra e a voz ficam guardadas só neste computador.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
