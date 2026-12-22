@@ -202,7 +202,7 @@ def job_youtube_edit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     detected = None
     words: list[dict[str, Any]] = []
     if meta.get("has_audio"):
-        tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.0, 0.25, "Transcrevendo (faster-whisper)..."))
+        tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.0, 0.25, "Transcrevendo..."))
         words = all_words(tr)
     if style_id == "auto":
         style_id, detected = styles.detect_style(words, meta["duration"])

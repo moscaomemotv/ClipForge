@@ -356,9 +356,8 @@ class Tray:
         """Baixa em segundo plano o que nao vem no instalador (modelo de fala e Chrome dos templates animados)."""
         if read_json(SETTINGS).get("prepared"):
             return
-        self.icon.notify("Baixando os modelos de IA (cerca de 600 MB, so na 1a vez). Voce ja pode usar o app.", "ClipForge")
-        code = "from faster_whisper import download_model; from app import config; " \
-               "download_model(config.WHISPER_MODEL, cache_dir=str(config.MODELS_DIR / 'whisper'))"
+        self.icon.notify("Baixando os modelos de IA (cerca de 1,2 GB, so na 1a vez). Voce ja pode usar o app.", "ClipForge")
+        code = "from app.core.transcribe import prepare; prepare()"
         steps = [([PYTHON, "-c", code], APP / "backend"),
                  ([APP / "bin" / "node.exe", "scripts/render-motion.mjs", "--prepare"], APP / "frontend")]
         ok = True

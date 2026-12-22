@@ -14,13 +14,19 @@ do FFmpeg, que move o `crop` frame a frame (antes era 15x por segundo, o que dav
 """
 from __future__ import annotations
 
+import logging
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from ...config import ASSETS_DIR
+
+log = logging.getLogger("clipforge.reframe")
 _cascades: dict[str, Any] = {}
+_local = threading.local()     # o detector guarda estado; cada thread usa o seu
 
 SAMPLES_PER_SEC = 6.0      # deteccao de rosto (cara); a troca de cena e medida em todo frame
 CUT_THRESHOLD = 0.45       # distancia de histograma (0..1) que conta como troca de cena
@@ -35,7 +41,48 @@ def _cascade(name: str):
     return _cascades[name]
 
 
+YUNET = ASSETS_DIR / "vision" / "face_detection_yunet_2023mar.onnx"
+FACE_SCORE = 0.7
+FACE_MAX_SIDE = 960        # o YuNet acha rostos de ~10 a 300 px; quadros maiores sao reduzidos antes
+
+
+def _yunet():
+    """Detector YuNet, ou None se o modelo ou o OpenCV nao ajudarem (ai vale o Haar)."""
+    import cv2
+
+    if not hasattr(_local, "yunet"):
+        try:
+            # pelo conteudo, e nao pelo caminho: o OpenCV no Windows nao abre pastas com acento
+            model = np.frombuffer(YUNET.read_bytes(), np.uint8)
+            _local.yunet = cv2.FaceDetectorYN.create("onnx", model, np.zeros(0, np.uint8), (320, 320), FACE_SCORE)
+        except Exception:  # noqa: BLE001
+            log.warning("YuNet indisponivel; usando o detector Haar", exc_info=True)
+            _local.yunet = None
+    return _local.yunet
+
+
 def detect_faces(frame) -> list[tuple[int, int, int, int]]:
+    """Rostos do quadro (BGR) como (x, y, largura, altura), sempre dentro da imagem."""
+    import cv2
+
+    net = _yunet()
+    if net is None:
+        return _detect_haar(frame)
+    h, w = frame.shape[:2]
+    k = min(1.0, FACE_MAX_SIDE / max(h, w))
+    small = cv2.resize(frame, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else frame
+    net.setInputSize((small.shape[1], small.shape[0]))
+    found = net.detect(small)[1]
+    out = []
+    for f in found if found is not None else []:
+        x0, y0 = max(0, int(f[0] / k)), max(0, int(f[1] / k))
+        x1, y1 = min(w, int((f[0] + f[2]) / k)), min(h, int((f[1] + f[3]) / k))
+        if x1 > x0 and y1 > y0:
+            out.append((x0, y0, x1 - x0, y1 - y0))
+    return out
+
+
+def _detect_haar(frame) -> list[tuple[int, int, int, int]]:
     import cv2
 
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ModelSelect, speechModel } from '../components/ModelSelect'
 import { Captions as CapIcon, Download, Merge, Sparkles, Trash2, Wand2, Clapperboard, RefreshCcw } from 'lucide-react'
 import { api, engine, fmtTime, type Block, type Captions, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
@@ -10,7 +11,7 @@ import { Card, DownloadLink, ErrorNote, Field, JobBar } from '../components/ui'
 export function CaptionsPage({ presets }: { presets: Presets | null }) {
   const [media, setMedia] = useState<Media | null>(null)
   const [caps, setCaps] = useState<Captions | null>(null)
-  const [model, setModel] = useState('small')
+  const [model, setModel] = useState('')
   const [prompt, setPrompt] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -47,7 +48,7 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
   async function transcribe() {
     if (!media) return
     setError(null)
-    try { tr.setJob(await api.transcribe(media.id, model, prompt || undefined, caps?.style, true)) }
+    try { tr.setJob(await api.transcribe(media.id, speechModel(model, presets), prompt || undefined, caps?.style, true)) }
     catch (e: any) { setError(e.message) }
   }
 
@@ -72,12 +73,10 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
         <MediaPicker selected={media} onSelect={setMedia} />
         {media && (
           <div className="mt-5 grid items-end gap-3 md:grid-cols-[160px_1fr_auto]">
-            <Field label="Modelo Whisper" hint="small = rápido · medium = mais preciso">
-              <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
-                {(presets?.whisper_models ?? ['small']).map((m) => <option key={m}>{m}</option>)}
-              </select>
+            <Field label="Transcrição" hint="Parakeet = rápido e preciso">
+              <ModelSelect value={model} onChange={setModel} presets={presets} />
             </Field>
-            <Field label="Vocabulário (opcional)" hint="Nomes próprios, marcas e gírias ajudam a transcrição">
+            <Field label="Vocabulário (opcional)" hint="Nomes e marcas ajudam a transcrição (usa o Whisper, mais lento)">
               <input className="field" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ex.: ClipForge, Marcelo, Reels, TikTok" />
             </Field>
             <button className="btn btn-primary" disabled={tr.running} onClick={transcribe}>

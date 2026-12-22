@@ -1,6 +1,6 @@
 # ClipForge
 
-Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no seu PC com FFmpeg, faster-whisper e OpenCV, sem API paga.
+Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no seu PC com FFmpeg, Parakeet/faster-whisper e OpenCV, sem API paga.
 
 | Módulo | O que faz |
 | --- | --- |
@@ -62,7 +62,7 @@ No site da Vercel o login é na nuvem, com senha ou link por e-mail. O app insta
 
 ### Imagens, motions e efeitos sonoros pela fala (v0.6)
 
-Para vídeo de marketing (e qualquer vídeo com fala): ligue **Imagens e efeitos pela fala** no Auto-Editor ou no Estúdio YouTube, ou escolha o estilo **Marketing / Vendas** (o Automático detecta sozinho pela fala). O ClipForge transcreve com o faster-whisper, divide em frases e procura 16 temas (dinheiro, valores como `R$ 97` e `50%`, oferta, urgência, problema, solução, crescimento, tempo, garantia, clientes, digital, sucesso, aprendizado, negócio, presente e chamada para ação como "link na bio"). No segundo exato da palavra entram:
+Para vídeo de marketing (e qualquer vídeo com fala): ligue **Imagens e efeitos pela fala** no Auto-Editor ou no Estúdio YouTube, ou escolha o estilo **Marketing / Vendas** (o Automático detecta sozinho pela fala). O ClipForge transcreve a fala, divide em frases e procura 16 temas (dinheiro, valores como `R$ 97` e `50%`, oferta, urgência, problema, solução, crescimento, tempo, garantia, clientes, digital, sucesso, aprendizado, negócio, presente e chamada para ação como "link na bio"). No segundo exato da palavra entram:
 
 - **imagem**: da sua biblioteca em `assets/broll` (pastas/nomes por tema, veja `assets/broll/README.md`), da busca grátis opcional (Openverse sem chave, ou Pexels com chave grátis em `CLIPFORGE_PEXELS_API_KEY`) ou um **cartão animado** gerado (ícone + palavra/valor no estilo HUD). Fotos em tela cheia com Ken Burns, vídeos b-roll, ou janela/cartão para o rosto continuar aparecendo;
 - **motion**: punch-in de zoom na ênfase e tremida curta em problema/urgência;
@@ -106,7 +106,7 @@ Segurança e privacidade da voz clonada:
 ## Instalar (uma vez)
 
 1. Dê dois cliques em `scripts\instalar.bat`.
-2. Ele instala via winget o que faltar (uv, Node.js LTS e FFmpeg), cria o ambiente Python 3.11, compila a interface e baixa o modelo Whisper `small` (~480 MB).
+2. Ele instala via winget o que faltar (uv, Node.js LTS e FFmpeg), cria o ambiente Python 3.11, compila a interface e baixa os modelos de fala: Parakeet (~660 MB) e o Whisper `small` de reserva (~480 MB).
 3. Se ele pedir, feche a janela e rode de novo (o Windows às vezes só enxerga programas novos numa janela nova).
 
 ## Usar
@@ -165,9 +165,10 @@ Abra **https://clip-forge-rose.vercel.app** em qualquer aparelho. O PC não prec
 
 ## Desempenho em PC com GPU AMD
 
-- O faster-whisper (CTranslate2) só acelera em GPU NVIDIA, então aqui ele roda na **CPU em int8**. O modelo `small` é o padrão; troque para `medium` na tela quando quiser mais precisão (é ~2–3× mais lento).
+- A fala é transcrita pelo **Parakeet TDT 0.6b v3** na CPU (não precisa de placa NVIDIA). O Whisper continua disponível na tela e assume sozinho quando você preenche o **Vocabulário**, quando o idioma não é europeu ou se o Parakeet falhar.
+- Créditos dos modelos: [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), da NVIDIA (CC-BY-4.0), convertido para ONNX por [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx); [YuNet](https://huggingface.co/opencv/face_detection_yunet), do OpenCV Zoo (MIT).
 - O render de vídeo usa a GPU AMD pelo encoder **h264_amf** do FFmpeg (detectado automaticamente; cai para libx264 se não houver).
-- Tudo é configurável por variáveis de ambiente, por exemplo `set CLIPFORGE_WHISPER_MODEL=medium` antes de `iniciar.bat`. Veja `backend/app/config.py`.
+- Tudo é configurável por variáveis de ambiente, por exemplo `set CLIPFORGE_SPEECH_MODEL=medium` antes de `iniciar.bat`. Veja `backend/app/config.py`.
 
 ## Estrutura
 
@@ -185,13 +186,13 @@ ClipForge\
 ├─ assets\fonts\            Montserrat, Anton, Bebas Neue, Poppins (licença OFL)
 ├─ assets\luts\             LUTs .cube (geradas na 1ª execução; coloque as suas aqui)
 ├─ data\                    vídeos enviados, transcrições e saídas (criada sozinha)
-├─ models\                  cache do Whisper
+├─ models\                  modelos de fala e voz
 └─ scripts\                 instalar, iniciar, dev, testar, transcrever
 ```
 
 ## Como cada pipeline funciona
 
-**Cortes:** yt-dlp → WAV 16 kHz → faster-whisper (`word_timestamps`, VAD) → frases → janelas de 15–90 s pontuadas por gancho nos 3 primeiros segundos, palavras de impacto, energia do áudio, ritmo de fala e ideia completa → seleção sem sobreposição → rastreamento de rosto (OpenCV) suavizado com mediana + zona morta + filtro exponencial → `sendcmd` move o `crop` → `ass` + `loudnorm` num único passe.
+**Cortes:** yt-dlp → WAV 16 kHz → Parakeet ou Whisper (tempo por palavra, VAD) → frases → janelas de 15–90 s pontuadas por gancho nos 3 primeiros segundos, palavras de impacto, energia do áudio, ritmo de fala e ideia completa → seleção sem sobreposição → rastreamento de rosto (YuNet no OpenCV) suavizado com mediana + zona morta + filtro exponencial → `sendcmd` move o `crop` → `ass` + `loudnorm` num único passe.
 
 **Diretor de Edição automático (Cortes):** depois do Whisper, `core/scene_planner.py` lê o texto e a energia da fala e monta um `timeline.json` com cenas variadas (gancho 0–4 s, lista/checklist no segundo em que cada item é falado, comparação, risco animado em "não faça/esqueça", números e termos-chave com ícone/B-roll e punch-in; o resto fica limpo). O card da galeria vira só o tema (cores, fontes, fundo, legenda, sons). Intensidade Sutil / Equilibrada / Dinâmica e lista de cenas editável em cada corte. Detalhes em [docs/TIMELINE.md](docs/TIMELINE.md).
 

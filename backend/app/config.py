@@ -59,6 +59,9 @@ WHISPER_MODEL = os.getenv("CLIPFORGE_WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.getenv("CLIPFORGE_WHISPER_DEVICE", "auto")      # auto | cpu | cuda
 WHISPER_COMPUTE = os.getenv("CLIPFORGE_WHISPER_COMPUTE", "auto")    # auto | int8 | float16
 WHISPER_THREADS = int(os.getenv("CLIPFORGE_WHISPER_THREADS", str(CPUS)))  # 0 = todos os nucleos
+# Modelo de fala usado quando a tela nao escolhe: "parakeet" (mais rapido e preciso em portugues na CPU) ou um
+# Whisper. Quem ja tinha definido CLIPFORGE_WHISPER_MODEL continua nele. O WHISPER_MODEL e tambem a reserva.
+SPEECH_MODEL = os.getenv("CLIPFORGE_SPEECH_MODEL") or os.getenv("CLIPFORGE_WHISPER_MODEL") or "parakeet"
 LANGUAGE = os.getenv("CLIPFORGE_LANGUAGE", "pt")
 
 # Encoder de video: auto tenta h264_amf (AMD), h264_nvenc, h264_qsv e cai para libx264.

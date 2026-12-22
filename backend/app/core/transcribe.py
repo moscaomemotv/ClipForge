@@ -1,7 +1,7 @@
-"""Transcricao com faster-whisper e timestamps por palavra.
+"""Transcricao com tempo por palavra: Parakeet (padrao) e faster-whisper (reserva e modelos escolhidos na tela).
 
 Em maquinas com GPU AMD o CTranslate2 nao tem aceleracao, entao roda na CPU
-com int8 (o modelo "small" transcreve ~1 min de video em poucos segundos a
+com int8 (o Whisper "small" transcreve ~1 min de video em poucos segundos a
 ~1 min, dependendo do processador). Pode rodar sozinho:
 
     uv run python -m app.core.transcribe C:\\caminho\\video.mp4
@@ -9,14 +9,18 @@ com int8 (o modelo "small" transcreve ~1 min de video em poucos segundos a
 from __future__ import annotations
 
 import json
+import logging
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ..config import LANGUAGE, MODELS_DIR, WHISPER_COMPUTE, WHISPER_DEVICE, WHISPER_MODEL, WHISPER_THREADS
+from . import ffmpeg, parakeet
+from ..config import LANGUAGE, MODELS_DIR, SPEECH_MODEL, WHISPER_COMPUTE, WHISPER_DEVICE, WHISPER_MODEL, WHISPER_THREADS
 
+log = logging.getLogger("clipforge.transcribe")
 _models: dict[tuple[str, str, str], Any] = {}
 _lock = threading.Lock()
 
@@ -34,6 +38,15 @@ def _device() -> tuple[str, str]:
     if compute == "auto":
         compute = "float16" if device == "cuda" else "int8"
     return device, compute
+
+
+def prepare() -> None:
+    """Baixa os modelos usados por padrao: o escolhido e o Whisper de reserva (instalador e nuvem)."""
+    from faster_whisper import download_model
+
+    download_model(WHISPER_MODEL, cache_dir=str(MODELS_DIR / "whisper"))
+    if SPEECH_MODEL == parakeet.NAME:
+        parakeet.load()
 
 
 def load_model(size: str | None = None):
@@ -58,12 +71,24 @@ def load_model(size: str | None = None):
 def transcribe(path: str | Path, model_size: str | None = None, language: str | None = None,
                initial_prompt: str | None = None,
                on_progress: Callable[[float], None] | None = None) -> dict[str, Any]:
-    model_size = model_size or WHISPER_MODEL
+    """Transcreve com o modelo pedido. O Parakeet passa a vez para o Whisper quando ha vocabulario
+    (initial_prompt), quando o idioma nao e um dos dele ou quando ele falha (ex.: sem internet no 1o uso)."""
+    requested = model_size or SPEECH_MODEL
+    language = language or LANGUAGE
+    if requested == parakeet.NAME:
+        if not initial_prompt and language in parakeet.LANGUAGES:
+            try:
+                return _parakeet(Path(path), language, on_progress)
+            except Exception:  # noqa: BLE001 - a reserva evita perder o video
+                log.warning("Parakeet falhou; usando o Whisper %s", WHISPER_MODEL, exc_info=True)
+        model_size = WHISPER_MODEL
+    else:
+        model_size = requested
     model = load_model(model_size)
     t0 = time.time()
     segments, info = model.transcribe(
         str(path),
-        language=language or LANGUAGE,
+        language=language,
         word_timestamps=True,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 400},
@@ -72,7 +97,7 @@ def transcribe(path: str | Path, model_size: str | None = None, language: str | 
         condition_on_previous_text=False,
     )
     out: dict[str, Any] = {"language": info.language, "duration": info.duration,
-                           "model": model_size, "segments": []}
+                           "model": model_size, "requested": requested, "segments": []}
     for s in segments:
         words = [{"w": w.word.strip(), "s": round(w.start, 3), "e": round(w.end, 3),
                   "p": round(w.probability, 3)} for w in (s.words or []) if w.word.strip()]
@@ -86,6 +111,19 @@ def transcribe(path: str | Path, model_size: str | None = None, language: str | 
     if on_progress:
         on_progress(1.0)
     return out
+
+
+def _parakeet(path: Path, language: str, on_progress: Callable[[float], None] | None) -> dict[str, Any]:
+    t0 = time.time()
+    duration = ffmpeg.probe(path)["duration"]
+    with tempfile.TemporaryDirectory(prefix="clipforge_") as tmp:
+        wav = Path(tmp) / "fala.wav"            # o onnx-asr so le WAV; aqui pode chegar MP3 ou video
+        ffmpeg.extract_audio(path, wav)
+        segments = parakeet.transcribe(wav, duration, language, on_progress)
+    if on_progress:
+        on_progress(1.0)
+    return {"language": language, "duration": duration, "model": parakeet.NAME, "requested": parakeet.NAME,
+            "segments": segments, "elapsed": round(time.time() - t0, 2)}
 
 
 def all_words(transcript: dict[str, Any]) -> list[dict[str, Any]]:
