@@ -72,7 +72,7 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
                   or o["broll"]["enabled"])
     words: list[dict[str, Any]] = []
     if need_words and meta.get("has_audio"):
-        tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.02, 0.35, "Transcrevendo (faster-whisper)..."))
+        tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.02, 0.35, "Transcrevendo..."))
         words = all_words(tr)
 
     # 2. silencios

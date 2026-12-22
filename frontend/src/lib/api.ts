@@ -16,7 +16,7 @@ export type Job = {
 
 export type Presets = {
   default_style: Style; presets: Record<string, Style>; fonts: string[]; luts: string[]
-  autoedit_defaults: Record<string, any>; whisper_models: string[]
+  autoedit_defaults: Record<string, any>; whisper_models: string[]; default_model?: string
 }
 
 // O app instalado no PC abre o site com ?pc=1&engine=http://127.0.0.1:PORTA. Fica aqui (e nao no App)

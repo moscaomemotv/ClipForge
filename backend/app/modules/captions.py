@@ -26,7 +26,7 @@ def load_transcript(media_id: str) -> dict[str, Any] | None:
 def ensure_transcript(media_id: str, model: str | None, on_progress, initial_prompt: str | None = None,
                       force: bool = False) -> dict[str, Any]:
     tr = None if force else load_transcript(media_id)
-    if tr and (not model or tr.get("model") == model):
+    if tr and (not model or model in (tr.get("model"), tr.get("requested"))):
         on_progress(1.0)
         return tr
     src = media.source_path(media_id)
@@ -62,7 +62,7 @@ def default_captions(media_id: str, style: dict[str, Any] | None = None) -> dict
 def job_transcribe(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     media_id = p["media_id"]
     ctx.progress(0.02, "Extraindo audio...")
-    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.05, 0.6 if p.get("render") else 0.95, "Transcrevendo (faster-whisper)..."),
+    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.05, 0.6 if p.get("render") else 0.95, "Transcrevendo..."),
                            p.get("initial_prompt"), force=bool(p.get("force")))
     caps = default_captions(media_id, p.get("style"))
     n_words = len(all_words(tr))

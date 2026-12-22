@@ -278,7 +278,7 @@ def job_clips(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     media_id = _get_media(ctx, p, 0.01, 0.12)
     meta = media.get_meta(media_id)
     src = media.source_path(media_id)
-    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.12, 0.5, "Transcrevendo (faster-whisper)..."))
+    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.12, 0.5, "Transcrevendo..."))
 
     ctx.progress(0.5, "Procurando momentos virais...")
     out_dir = media.output_dir("clips", ctx.job_id)

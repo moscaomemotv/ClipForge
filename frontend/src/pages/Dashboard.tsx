@@ -46,7 +46,7 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
             <ul className="grid gap-2 text-sm">
               <Row k="FFmpeg" v={health.ffmpeg ? 'OK' : 'NÃO ENCONTRADO'} ok={health.ffmpeg} />
               <Row k="Encoder de vídeo" v={health.encoder ?? '-'} ok={!!health.encoder} />
-              <Row k="Whisper" v={`${health.whisper_model ?? '-'} · ${health.whisper_device ?? '-'}`} ok={!!health.whisper_model} />
+              <Row k="Transcrição" v={`${health.whisper_model ?? '-'} · ${health.whisper_device ?? '-'}`} ok={!!health.whisper_model} />
               <li className="truncate text-xs text-slate-500" title={health.data_dir}>Dados: {health.data_dir}</li>
             </ul>
           )}

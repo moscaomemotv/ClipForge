@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ModelSelect, speechModel } from '../components/ModelSelect'
 import { Archive, Check, ClipboardCheck, Copy, Download, Flame, Link2, Palette, Scissors, Upload, RotateCw } from 'lucide-react'
 import { api, fmtTime, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
@@ -20,7 +21,7 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
   const [source, setSource] = useState<'url' | 'file'>('url')
   const [url, setUrl] = useState('')
   const [media, setMedia] = useState<Media | null>(null)
-  const [opts, setOpts] = useState({ n_clips: 5, min_dur: 20, max_dur: 60, captions: true, model: 'small' })
+  const [opts, setOpts] = useState({ n_clips: 5, min_dur: 20, max_dur: 60, captions: true, model: '' })
   const [tpl, setTpl] = useState<TemplateChoice | null>(() => {
     try { return JSON.parse(localStorage.getItem(LAST_TEMPLATE) || 'null') } catch { return null }
   })
@@ -57,7 +58,7 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
       const j = await api.runClips({
         url: source === 'url' ? url : undefined, media_id: source === 'file' ? media?.id : undefined,
         n_clips: opts.n_clips, min_dur: opts.min_dur, max_dur: opts.max_dur,
-        captions: opts.captions, model: opts.model, ...(tpl ? choicePayload(tpl) : {}),
+        captions: opts.captions, model: speechModel(opts.model, presets), ...(tpl ? choicePayload(tpl) : {}),
         director: { intensity },
       })
       localStorage.setItem(LAST_CLIPS, j.id)
@@ -83,10 +84,8 @@ export function ClipsPage({ presets }: { presets: Presets | null }) {
           <Range label="Quantidade de cortes" value={opts.n_clips} min={1} max={15} onChange={(v) => set('n_clips', v)} />
           <Range label="Duração mínima" value={opts.min_dur} min={10} max={90} unit="s" onChange={(v) => set('min_dur', v)} />
           <Range label="Duração máxima" value={opts.max_dur} min={20} max={180} unit="s" onChange={(v) => set('max_dur', Math.max(v, opts.min_dur + 5))} />
-          <Field label="Modelo Whisper">
-            <select className="field" value={opts.model} onChange={(e) => set('model', e.target.value)}>
-              {(presets?.whisper_models ?? ['small']).map((m) => <option key={m}>{m}</option>)}
-            </select>
+          <Field label="Transcrição">
+            <ModelSelect value={opts.model} onChange={(m) => set('model', m)} presets={presets} />
           </Field>
         </div>
       </Card>

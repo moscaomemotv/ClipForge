@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ModelSelect, speechModel } from '../components/ModelSelect'
 import { AudioLines, Download, ImageIcon, Mic, Music, Rocket, Sparkles, Upload, Wand, SquarePlay } from 'lucide-react'
-import { api, fmtTime, type Media, type Platform, type YoutubeOptions } from '../lib/api'
+import { api, fmtTime, type Media, type Platform, type YoutubeOptions, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
@@ -8,7 +9,7 @@ import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../
 import { CopyBtn, PublishPanel } from '../components/Social'
 import { BROLL_DEFAULT, BrollPanel, BrollTimeline, type BrollCfg } from '../components/Broll'
 
-export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
+export function YouTubeStudioPage({ platforms, presets }: { platforms: Platform[]; presets: Presets | null }) {
   const [opts, setOpts] = useState<YoutubeOptions | null>(null)
   const [media, setMedia] = useState<Media | null>(null)
   const [style, setStyle] = useState('auto')
@@ -25,7 +26,7 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
   const [accent, setAccent] = useState('#FFE600')
   const [broll, setBroll] = useState<BrollCfg>(BROLL_DEFAULT)
   const [brollTouched, setBrollTouched] = useState(false)
-  const [model, setModel] = useState('small')
+  const [model, setModel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [thumbSel, setThumbSel] = useState(0)
   const [post, setPost] = useState({ title: '', description: '' })
@@ -47,7 +48,7 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
     setError(null)
     try {
       job.setJob(await api.youtubeEdit({
-        media_id: media.id, style, voice: voice || null, title, model,
+        media_id: media.id, style, voice: voice || null, title, model: speechModel(model, presets),
         sfx: { enabled: sfxOn, ...(density != null ? { density } : {}), ...(st ? { volume: st.sfx.volume * sfxVol } : {}) },
         music: { enabled: musicOn, file: musicFile || null, ...(musicVol != null ? { volume: musicVol } : {}) },
         narration: narr,
@@ -141,9 +142,7 @@ export function YouTubeStudioPage({ platforms }: { platforms: Platform[] }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-primary !px-6 !py-3" disabled={!media || job.running} onClick={run}><Rocket className="h-5 w-5" />Editar para o YouTube</button>
-        <select className="field !w-auto" value={model} onChange={(e) => setModel(e.target.value)} title="Modelo do Whisper">
-          {['small', 'medium', 'large-v3-turbo'].map((m) => <option key={m} value={m}>Transcrição: {m}</option>)}
-        </select>
+        <ModelSelect className="field !w-auto" value={model} onChange={setModel} presets={presets} />
       </div>
       <ErrorNote error={error} />
       <JobBar job={job.job} />

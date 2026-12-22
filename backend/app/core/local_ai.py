@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterable
 import numpy as np
 
 from .. import config
+from . import parakeet
 
 log = logging.getLogger("clipforge.ia")
 Progress = Callable[[float, str], None]
@@ -187,6 +188,7 @@ class Writer:
         self._progress = progress
 
     def __enter__(self) -> "Writer":
+        parakeet.unload()
         d = ensure("text", self._progress)
         _lock.acquire()
         try:
@@ -247,6 +249,8 @@ def draw(jobs: Iterable[tuple[str, Path, int]], vertical: bool, progress: Progre
     fresh = not installed("image")
     d = ensure("image", lambda v, m: progress(0.5 * v, m))
     lo = 0.5 if fresh else 0.0                      # com download, ele ocupa a primeira metade da barra
+
+    parakeet.unload()
 
     def step(v: float, msg: str) -> None:
         progress(lo + (1 - lo) * v, msg)

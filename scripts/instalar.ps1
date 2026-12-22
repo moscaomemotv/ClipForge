@@ -68,9 +68,10 @@ node scripts/render-motion.mjs --prepare
 if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: motor de motion graphics nao ficou pronto; os templates com camadas vao tentar de novo no 1o render." -ForegroundColor Yellow }
 Pop-Location
 
-Step "Baixando o modelo Whisper 'small' (~480 MB, so na primeira vez)"
+Step "Baixando os modelos de fala: Parakeet (~660 MB) e Whisper 'small' de reserva (~480 MB), so na primeira vez"
 Push-Location "$Root\backend"
-uv run python -c "from app.core.transcribe import load_model; load_model('small'); print('Modelo pronto')"
+uv run python -c "from app.core.transcribe import prepare; prepare(); print('Modelos prontos')"
+if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: os modelos de fala baixam sozinhos na 1a transcricao." -ForegroundColor Yellow }
 Pop-Location
 
 Step "Baixando a voz local padrao (Piper Faber, ~60 MB)"

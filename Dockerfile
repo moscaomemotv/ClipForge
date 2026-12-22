@@ -39,7 +39,7 @@ RUN cd frontend && npm ci --no-audit --no-fund
 ENV CLIPFORGE_MODELS_DIR=/app/models HF_HUB_DISABLE_XET=1
 COPY backend/app /app/backend/app
 RUN cd backend && CLIPFORGE_DATA_DIR=/tmp/build .venv/bin/python -c "\
-from app.core.transcribe import load_model; load_model('small'); \
+from app.core.transcribe import prepare; prepare(); \
 from app.modules.voice.engines import PIPER_VOICES, piper_download; [piper_download(v) for v in PIPER_VOICES]" \
     && rm -rf /tmp/build
 RUN if [ "$WITH_CLONE" = "1" ]; then \

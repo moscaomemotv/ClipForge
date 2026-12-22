@@ -124,7 +124,7 @@ $missing = $need | Where-Object { -not (Test-Path "$Stage\$_") }
 if ($missing) { throw "Faltam arquivos no pacote: $($missing -join ', ')" }
 if (Get-ChildItem $Stage -Recurse -Force -File -Filter ".env" | Where-Object { $_.FullName -notlike "*\node_modules\*" }) { throw "Ha um .env dentro do pacote" }
 if ((Get-Content "$Stage\.env.example") -match '^CLIPFORGE_(ADMIN_EMAILS|SECRET_KEY|\w+_SECRET)=\S') { throw "Ha dado privado no .env.example do pacote" }
-& "$Stage\python\python.exe" -I -c "import cv2, av, faster_whisper, onnxruntime, piper, yt_dlp, pystray, uvicorn, fastapi, edge_tts, cryptography; print('modulos ok')"
+& "$Stage\python\python.exe" -I -c "import cv2, av, faster_whisper, onnx_asr, onnxruntime, piper, yt_dlp, pystray, uvicorn, fastapi, edge_tts, cryptography; print('modulos ok')"
 if ($LASTEXITCODE -ne 0) { throw "O Python do pacote nao carrega as dependencias" }
 
 Step "Gerando o instalador"

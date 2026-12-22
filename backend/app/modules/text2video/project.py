@@ -392,7 +392,7 @@ def job_plan(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]:
             shutil.move(str(src), dst)
             info = ffmpeg.probe(dst)
             p["audio"] = {"file": dst.name, "seconds": round(float(info.get("duration") or 0), 2)}
-            ctx.progress(0.02, "Transcrevendo o seu áudio (faster-whisper)...")
+            ctx.progress(0.02, "Transcrevendo o seu áudio...")
             tr = transcribe(dst, params.get("model"), on_progress=lambda v: ctx.progress(0.02 + 0.5 * v))
             words = all_words(tr)
             if not words:

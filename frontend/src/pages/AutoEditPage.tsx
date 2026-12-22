@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ModelSelect, speechModel } from '../components/ModelSelect'
 import { AudioLines, Captions, Download, ImageIcon, Music, Palette, Rocket, Scissors, Sparkles, Type, Volume2, Wand, ZoomIn } from 'lucide-react'
 import { api, fmtTime, type BrollInfo, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
@@ -28,7 +29,7 @@ const withLook = (o: Record<string, any>, l: Look) =>
 export function AutoEditPage({ presets }: { presets: Presets | null }) {
   const [media, setMedia] = useState<Media | null>(null)
   const [o, setO] = useState<Record<string, any> | null>(null)
-  const [model, setModel] = useState('small')
+  const [model, setModel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [brollInfo, setBrollInfo] = useState<BrollInfo | null>(null)
   useEffect(() => { api.brollInfo().then(setBrollInfo).catch(() => {}) }, [])
@@ -44,7 +45,7 @@ export function AutoEditPage({ presets }: { presets: Presets | null }) {
   async function run() {
     if (!media) return
     setError(null)
-    try { job.setJob(await api.runAutoEdit(media.id, o, model)) } catch (e: any) { setError(e.message) }
+    try { job.setJob(await api.runAutoEdit(media.id, o, speechModel(model, presets))) } catch (e: any) { setError(e.message) }
   }
 
   const r = job.job?.status === 'done' ? job.job.result : null
@@ -211,10 +212,8 @@ export function AutoEditPage({ presets }: { presets: Presets | null }) {
                 </select>
               </Field>
             </div>
-            <Field label="Modelo Whisper">
-              <select className="field" value={model} onChange={(e) => setModel(e.target.value)}>
-                {(presets?.whisper_models ?? ['small']).map((m) => <option key={m}>{m}</option>)}
-              </select>
+            <Field label="Transcrição">
+              <ModelSelect value={model} onChange={setModel} presets={presets} />
             </Field>
           </div>
         </Card>

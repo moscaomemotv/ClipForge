@@ -100,7 +100,8 @@ def health() -> dict[str, Any]:
 
     ok = ffmpeg.which_ffmpeg()
     return {"ok": ok, "ffmpeg": ok, "encoder": ffmpeg.video_encoder() if ok else None,
-            "whisper_model": config.WHISPER_MODEL, "whisper_device": "/".join(_device()),
+            "whisper_model": config.SPEECH_MODEL,
+            "whisper_device": "cpu/int8" if config.SPEECH_MODEL == "parakeet" else "/".join(_device()),
             "data_dir": str(config.DATA_DIR), "motion_engine": motion_engine.available()}
 
 
@@ -109,7 +110,8 @@ def presets() -> dict[str, Any]:
     return {"default_style": subtitles.DEFAULT_STYLE, "presets": subtitles.PRESETS,
             "fonts": subtitles.FONT_FILES, "luts": ae_color.list_luts(),
             "autoedit_defaults": ae_pipeline.DEFAULTS,
-            "whisper_models": ["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]}
+            "default_model": config.SPEECH_MODEL,
+            "whisper_models": ["parakeet", "tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]}
 
 
 @app.get("/api/templates")

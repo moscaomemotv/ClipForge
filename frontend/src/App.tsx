@@ -268,7 +268,7 @@ function Shell({ auth, onLogout, onLogin = () => {}, local = null }: { auth: Aut
         {!local && offline && page !== 'cloud' && page !== 'device' && <EngineOffline go={() => setPage('device')} />}
         <OAuthNotice />
         {local && page !== 'device' ? <NeedsAccount page={page} onLogin={onLogin} open={(m) => { setDeviceMode(m); setPage('device') }} /> : <>
-        {page === 'youtube' && <YouTubeStudioPage platforms={platforms} />}
+        {page === 'youtube' && <YouTubeStudioPage platforms={platforms} presets={presets} />}
         {page === 'text2video' && <TextToVideoPage platforms={platforms} />}
         {page === 'shorts' && <SocialPage platforms={platforms} reload={reloadAccounts} fixed={['youtube']} />}
         {page === 'thumbs' && <ThumbnailsPage />}

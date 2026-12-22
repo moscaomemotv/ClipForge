@@ -16,7 +16,7 @@ O resultado fica em `installer\build\out` (mude com `-OutDir`). `-SkipStage` rea
 
 - Python 3.11 próprio com as dependências do `uv.lock`, FFmpeg/FFprobe, Node.js, a interface já compilada e o motor dos templates animados. Nada disso precisa estar instalado no PC.
 - Só entram arquivos do repositório. O `.env`, a pasta `data/` e as músicas locais ficam de fora, e o `CLIPFORGE_ADMIN_EMAILS` do `.env.example` sai vazio.
-- O modelo Whisper e o Chrome dos templates animados são baixados na 1ª abertura (cerca de 600 MB), em segundo plano.
+- Os modelos de fala (Parakeet e o Whisper de reserva) e o Chrome dos templates animados são baixados na 1ª abertura (cerca de 1,2 GB), em segundo plano.
 
 ## Como o app funciona
 
