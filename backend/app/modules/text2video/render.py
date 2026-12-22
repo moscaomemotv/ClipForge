@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import textwrap
 from pathlib import Path
 from typing import Any, Callable
 
@@ -249,7 +250,9 @@ def overlay_events(scenes: list[dict[str, Any]], theme: dict[str, Any], w: int, 
         s, e, d = sc["start"], sc["end"], sc.get("data") or {}
         kind = sc.get("type")
         if kind == "hook":
-            title = _esc(str(d.get("title") or sc.get("keyword") or "")).upper()[:48]
+            # ate 3 linhas, quebrando entre palavras (texto comprido nao sai mais da tela)
+            title = r"\N".join(textwrap.wrap(_esc(str(d.get("title") or sc.get("keyword") or "")).upper(),
+                                             22 if h > w else 40, max_lines=3, placeholder="…"))
             if title:
                 evs.append(_ev(5, s, min(e, s + 3.8), "T2VPill",
                                f"{{\\an8\\pos({w // 2},{int(h * 0.085)})\\fad(150,220){pop}}}{title}"))
@@ -406,7 +409,7 @@ def render(project: dict[str, Any], pdir: Path, out_dir: Path, progress: Progres
     final = out_dir / f"{name}.mp4"
     events = plan_sfx(scenes, intensity, project.get("sfx", {}).get("enabled", True),
                       float(project.get("sfx", {}).get("volume", 0.5)))
-    mcfg = {"volume": 0.12, "duck": 0.3, **(project.get("music") or {})}
+    mcfg = {"volume": 0.2, "duck": 0.5, **(project.get("music") or {})}
     music = None
     notes: list[str] = []
     if mcfg.get("enabled", True) and float(mcfg.get("volume") or 0) > 0:

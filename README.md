@@ -6,7 +6,7 @@ Plataforma local-first de pós-produção de vídeo para Windows. Tudo roda no s
 | --- | --- |
 | **Cortes Automáticos** | Link do YouTube ou vídeo longo → transcrição por palavra → nota de "potencial viral" → cortes 9:16 seguindo o rosto (ou split de podcast), com **galeria de templates visuais** (legenda + punch-in, flash, barra de progresso e gancho no topo, com preview ao vivo) e áudio em -14 LUFS. |
 | **Legendagem** | Transcrição PT-BR por palavra, editor visual (texto, destaque, fonte, cor, pop/karaokê, posição segura) e exportação MP4 legendado, .SRT, .VTT e .ASS. |
-| **Auto-Editor** | Corta silêncios com micro-fades, corrige exposição/contraste/balanço de branco/saturação, aplica LUT, zooms nos jump cuts e em frases de ênfase, vinheta, nitidez, título animado e master de áudio (passa-alta, redução de ruído, EQ vocal, compressor, de-esser, loudnorm -14 LUFS em 2 passes). |
+| **Editar meu vídeo** | Três níveis (Simples, Dinâmico, Completo) e extras liga/desliga: legendas, zooms, efeitos sonoros, figuras do que é dito e trilha. Corta silêncios, hesitações e gaguejos com micro-fades, corrige só o que está fora da faixa boa de exposição/contraste/balanço de branco/saturação, aplica LUT, zooms nos jump cuts e em frases de ênfase, nitidez, título animado e master de áudio (passa-alta, redução de ruído, EQ vocal, compressor, de-esser, loudnorm -14 LUFS em 2 passes). |
 
 ### Motion graphics, marcas e revisão (v0.4)
 
@@ -29,7 +29,7 @@ O app agora tem 3 áreas no menu: **YouTube**, **Redes Sociais** e **Ferramentas
 | **YouTube > Canal** | Vincula o canal (OAuth do Google). |
 | **Redes Sociais** | Uma página para cada rede (Instagram, TikTok, Facebook, Kwai) com o vínculo da conta e a geração de vídeos só daquela rede, mais "Todas as redes" para gerar o pacote completo. Vincula Instagram e TikTok (Facebook usa a mesma conexão da Meta; Kwai é exportação manual) e gera um **pacote de cortes por rede**: duração dentro do limite de cada uma, legenda do post no tamanho certo, hashtags e chamada. Publica Reels no Instagram e vídeos no TikTok. |
 
-Efeitos sonoros: 15 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
+Efeitos sonoros: 15 sons próprios são gerados na 1ª execução em `assets/sfx` (sem direitos autorais). Coloque seus `.wav/.mp3` lá e eles aparecem. Trilhas: o app cria quatro na 1ª execução (suspense, calmo, inspirador, energia). As suas têm prioridade: coloque músicas **livres de direitos** em `assets/music/<clima>` (`alegre`, `lofi`, `energia`, `cinematico`, `epico`, `humor`) ou direto em `assets/music`.
 
 #### Login e proteção dos dados
 
@@ -74,7 +74,16 @@ Arquitetura e próximos módulos (Redes Sociais, SFX, auto-ducking, B-roll, Hook
 
 ### Texto para Vídeo: roteiro → vídeo completo (v0.7)
 
-Em **YouTube > Texto para Vídeo**: cole o roteiro (ou só uma ideia curta), escolha **9:16** ou **16:9**, o **template** da galeria (cores, fontes, fundo grid/neon, estilo de legenda e efeitos) e a **intensidade** (Sutil, Equilibrada, Dinâmica).
+Em **Criar > Texto para vídeo**: escreva só a ideia, cole o texto do ChatGPT como veio (títulos, "Cena 1", "Narrador:", tabelas, emojis e hashtags não são narrados) ou envie a sua narração. Escolha o tipo (canal dark, curiosidades, história, educativo, motivacional, vendas) e clique em **Criar vídeo**. **Ver as cenas antes** abre o storyboard para ajustar.
+
+**IA local e grátis (`backend/app/core/local_ai.py`)**: roda na CPU, sem chave e sem conta. É baixada do Hugging Face só no primeiro uso, com versão fixa e SHA-256 conferido.
+
+| Uso | Modelo | Download | Licença |
+|---|---|---|---|
+| Roteiro e ideia de cada figura | Qwen3 4B Instruct (int8, CTranslate2) | 4 GB | Apache 2.0 |
+| Figuras | SD-Turbo (onnxruntime) | 5 GB | Stability AI Community License: uso comercial grátis até US$ 1 milhão de receita por ano, com cadastro em stability.ai/community-license. Powered by Stability AI |
+
+Precisa de 8 GB de memória. Em computador menor, ou com `CLIPFORGE_LOCAL_AI=off`, as figuras vêm de bancos de foto grátis e de cartões. `CLIPFORGE_LOCAL_AI_DIR` muda a pasta dos modelos. Roteiro escrito por IA pode trazer fato errado: confira antes de publicar.
 
 1. **Narração**: vozes do `edge-tts` (grátis, PT-BR masculinas e femininas) com velocidade e tom. O próprio serviço devolve o **tempo exato de cada palavra**, então legenda, imagens e efeitos ficam sincronizados sem rodar o Whisper. Também funcionam as vozes locais (Piper) e a sua voz clonada (área Voz). Ou envie o **seu próprio áudio** (o Whisper transcreve e divide pela fala).
 2. **Cenas de 3 a 6 s**: o roteiro é dividido em cenas (usa o Diretor de Edição `core/scene_planner.py` quando ele existe; senão, regras locais com o mesmo `timeline.json`). Cada cena ganha palavra-chave, tipo (gancho, lista numerada, comparação, negação com risco, número grande ou só imagem) e uma imagem: **pasta local** (`assets/broll`, `data/t2v_midias` ou `CLIPFORGE_T2V_MEDIA_DIR`), **Pexels** (`CLIPFORGE_PEXELS_API_KEY`), **Pixabay** (`CLIPFORGE_PIXABAY_API_KEY`), **Openverse** (sem chave), **ícone do tema** (offline) ou **IA de imagem** (conector `CLIPFORGE_IMAGE_AI`, veja `backend/app/modules/text2video/ai_image.py`: Stable Diffusion local A1111/Forge, qualquer API HTTP ou um módulo Python seu).

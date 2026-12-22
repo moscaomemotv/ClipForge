@@ -27,18 +27,24 @@ const DevicePage = lazy(() => import('./pages/DevicePage').then((m) => ({ defaul
 
 export type Page = 'youtube' | 'text2video' | 'shorts' | 'thumbs' | 'channel' | 'social' | 'instagram' | 'tiktok' | 'facebook' | 'kwai'
   | 'voice' | 'clone' | 'tts' | 'admin' | 'home' | 'clips' | 'captions' | 'autoedit' | 'brands' | 'queue' | 'cloud' | 'device'
-type Area = 'youtube' | 'social' | 'voice' | 'tools'
+type Area = 'create' | 'youtube' | 'social' | 'voice' | 'tools'
 
 const AREAS: { id: Area; label: string; icon: any; color: string }[] = [
+  { id: 'create', label: 'Criar', icon: Wand, color: 'text-cyan-300' },
   { id: 'youtube', label: 'YouTube', icon: SquarePlay, color: 'text-red-400' },
   { id: 'social', label: 'Redes Sociais', icon: Share2, color: 'text-fuchsia-300' },
   { id: 'voice', label: 'Voz', icon: Mic, color: 'text-amber-300' },
-  { id: 'tools', label: 'Ferramentas', icon: Wrench, color: 'text-cyan-300' },
+  { id: 'tools', label: 'Mais', icon: Wrench, color: 'text-slate-300' },
 ]
 
-const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
+const NAV: { id: Page; label: string; short?: string; icon: any; area: Area }[] = [
+  { id: 'home', label: 'Início', icon: LayoutDashboard, area: 'create' },
+  { id: 'autoedit', label: 'Editar meu vídeo', short: 'Editar', icon: Wand, area: 'create' },
+  { id: 'captions', label: 'Legendar vídeo', short: 'Legendar', icon: Captions, area: 'create' },
+  { id: 'text2video', label: 'Texto para vídeo', short: 'Texto', icon: FileVideo, area: 'create' },
+  { id: 'clips', label: 'Cortes de vídeo longo', short: 'Cortes', icon: Scissors, area: 'create' },
+  { id: 'queue', label: 'Fila e prontos', short: 'Fila', icon: ListChecks, area: 'create' },
   { id: 'youtube', label: 'Estúdio', icon: Clapperboard, area: 'youtube' },
-  { id: 'text2video', label: 'Texto para Vídeo', icon: FileVideo, area: 'youtube' },
   { id: 'shorts', label: 'Shorts', icon: Scissors, area: 'youtube' },
   { id: 'thumbs', label: 'Thumbnails', icon: ImageIcon, area: 'youtube' },
   { id: 'channel', label: 'Canal', icon: Link2, area: 'youtube' },
@@ -50,17 +56,12 @@ const NAV: { id: Page; label: string; icon: any; area: Area }[] = [
   { id: 'voice', label: 'Vozes da IA', icon: Mic, area: 'voice' },
   { id: 'clone', label: 'Clonar voz', icon: UserRound, area: 'voice' },
   { id: 'tts', label: 'Texto em voz', icon: AudioLines, area: 'voice' },
-  { id: 'home', label: 'Painel', icon: LayoutDashboard, area: 'tools' },
   { id: 'device', label: 'No aparelho', icon: Smartphone, area: 'tools' },
-  { id: 'clips', label: 'Cortes', icon: Scissors, area: 'tools' },
-  { id: 'captions', label: 'Legendas', icon: Captions, area: 'tools' },
-  { id: 'autoedit', label: 'Auto-Editor', icon: Wand, area: 'tools' },
   { id: 'brands', label: 'Marcas', icon: BadgeCheck, area: 'tools' },
-  { id: 'queue', label: 'Fila', icon: ListChecks, area: 'tools' },
   { id: 'cloud', label: 'Nuvem', icon: Cloud, area: 'tools' },
   { id: 'admin', label: 'Admin', icon: Crown, area: 'tools' },
 ]
-const FIRST: Record<Area, Page> = { youtube: 'youtube', social: 'social', voice: 'voice', tools: 'home' }
+const FIRST: Record<Area, Page> = { create: 'home', youtube: 'youtube', social: 'social', voice: 'voice', tools: 'device' }
 
 const LOCAL_AUTH: AuthConfig = { enabled: false, providers: {}, user: null }
 // quem ja entrou uma vez ve "Abrindo sua conta" em vez do formulario enquanto a nuvem liga
@@ -155,9 +156,9 @@ function Shell({ auth, onLogout, onLogin = () => {}, local = null }: { auth: Aut
   const [page, setPage] = useState<Page>(() => {
     if (local) return 'device'
     const h = location.hash.slice(1) as Page
-    return NAV.some((n) => n.id === h) ? h : 'youtube'
+    return NAV.some((n) => n.id === h) ? h : 'home'
   })
-  const area = NAV.find((n) => n.id === page)?.area ?? 'youtube'
+  const area = NAV.find((n) => n.id === page)?.area ?? 'create'
   const [deviceMode, setDeviceMode] = useState<'clips' | 'captions' | 'silence'>('clips')
   const isAdmin = auth.user?.role === 'admin'
   const nav = NAV.filter((n) => n.area === area && (n.id !== 'admin' || isAdmin) && (!local || n.id !== 'queue'))
@@ -170,6 +171,12 @@ function Shell({ auth, onLogout, onLogin = () => {}, local = null }: { auth: Aut
   const [tutorial, setTutorial] = useState<'primeira' | 'ajuda' | null>(() => (local || tutorialVisto(auth.user?.id) ? null : 'primeira'))
 
   useEffect(() => { location.hash = page }, [page])
+  // botao Voltar do navegador (e do celular)
+  useEffect(() => {
+    const back = () => { const h = location.hash.slice(1) as Page; if (NAV.some((n) => n.id === h)) setPage(h) }
+    window.addEventListener('hashchange', back)
+    return () => window.removeEventListener('hashchange', back)
+  }, [])
   // permissao de notificacao no primeiro clique (o navegador exige um gesto do usuario)
   useEffect(() => {
     const once = () => askNotify()
@@ -227,7 +234,7 @@ function Shell({ auth, onLogout, onLogin = () => {}, local = null }: { auth: Aut
               <n.icon className="h-5 w-5 shrink-0" />
               {n.id === 'queue' && busy.n > 0 && <span className="absolute -right-2 -top-2 grid h-4 min-w-4 place-items-center rounded-full bg-fuchsia-500 px-1 text-[10px] font-bold text-white">{busy.n}</span>}
             </span>
-            <span className="hidden lg:inline">{n.label}</span>
+            <span className="hidden text-left lg:inline">{n.label}</span>
           </button>
         ))}
         <div className="mt-auto grid gap-2">
@@ -293,7 +300,7 @@ function Shell({ auth, onLogout, onLogin = () => {}, local = null }: { auth: Aut
         {nav.map((n) => (
           <button key={n.id} onClick={() => setPage(n.id)}
             className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] ${page === n.id ? 'bg-cyan-400/15 text-cyan-100' : 'text-slate-400'}`}>
-            <n.icon className="h-5 w-5" />{n.label}
+            <n.icon className="h-5 w-5" />{n.short ?? n.label}
             {n.id === 'queue' && busy.n > 0 && <span className="absolute right-2 top-0 h-2 w-2 rounded-full bg-fuchsia-500" />}
           </button>
         ))}

@@ -17,14 +17,15 @@ from . import broll, color, motion, silence
 
 DEFAULTS: dict[str, Any] = {
     "silence": {"enabled": True, "threshold_db": "auto", "min_silence": 0.45, "padding": 0.12,
-                "remove_fillers": False},
-    "color": {"enabled": True, "strength": 1.0, "saturation": 1.12, "white_balance": 0.7,
+                "remove_fillers": True},
+    "color": {"enabled": True, "strength": 1.0, "saturation": 1.06, "white_balance": 0.5,
               "temperature": 0.0, "lut": None},
     "motion": {"enabled": True, "jumpcut_zoom": True, "punch_in": True, "intensity": 1.0},
-    "fx": {"vignette": True, "sharpen": True},
+    "fx": {"vignette": False, "sharpen": True},
     "audio": dict(audio_chain.DEFAULT_AUDIO),
-    "captions": {"enabled": False, "style": {"preset": "viral"}},
+    "captions": {"enabled": True, "style": {"preset": "viral"}},
     "broll": dict(broll.DEFAULTS),   # imagens, motions e efeitos sonoros escolhidos pela fala
+    "music": {"enabled": False, "mood": "calmo", "file": None, "volume": 0.14, "duck": 0.4},
     "title": {"text": "", "duration": 3.0},
     "output": {"format": "original", "max_short_side": 1080, "fps": 30},
 }
@@ -36,6 +37,17 @@ def merge_opts(opts: dict[str, Any] | None) -> dict[str, Any]:
         user = (opts or {}).get(k) or {}
         out[k] = {**v, **{kk: vv for kk, vv in user.items() if vv is not None}} if isinstance(v, dict) else user
     return out
+
+
+def zoom_sounds(events: list[dict[str, Any]], zooms: list[float], volume: float, gap: float = 3.0) -> list[dict[str, Any]]:
+    """Som leve nos zooms de enfase que nao ficam perto de outro efeito."""
+    out = list(events)
+    for t in zooms:
+        if all(abs(t - e["t"]) >= gap for e in out):
+            s = "swipe" if (len(out) - len(events)) % 2 == 0 else "pop"
+            out.append({"t": round(max(0.0, t - (0.12 if s == "swipe" else 0.0)), 3), "sound": s,
+                        "vol": round(volume * 0.7, 3), "topic": "zoom"})
+    return sorted(out, key=lambda e: e["t"])
 
 
 def _even(x: float) -> int:
@@ -88,6 +100,8 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     report["segments"] = [[round(a, 3), round(b, 3)] for a, b in segments]
     report.update(output_duration=round(new_duration, 2), cuts=max(0, len(segments) - 1),
                   removed_seconds=round(duration - new_duration, 2))
+    if words and o["silence"]["enabled"] and o["silence"]["remove_fillers"]:
+        words = [w for w in silence.mark_fillers(words) if not w["filler"]]      # nem na legenda
     words_out = remap_words(words, segments) if words else []
 
     # 3. audio: corte com micro-fades + cadeia de master + loudnorm 2 passes
@@ -141,12 +155,20 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     # 6. b-roll pela fala: o que e dito decide imagem, motion e efeito sonoro (no tempo da palavra)
     title = (o["title"].get("text") or "").strip()
     b_events: list[dict[str, Any]] = []
+    t_render = 0.5
     b_cfg = dict(o["broll"])
     if b_cfg.get("enabled") and words_out:
         if title:
             b_cfg["avoid_until"] = max(float(b_cfg.get("avoid_until") or 0), 0.4 + float(o["title"].get("duration") or 3))
-        b_events = broll.prepare(broll.plan(words_out, new_duration, b_cfg), b_cfg, out_dir, ow, oh,
-                                 ctx.sub(0.455, 0.495, "B-roll pela fala"))
+        plan_b = broll.plan(words_out, new_duration, b_cfg)
+        ai = bool(b_cfg.get("ai") and b_cfg.get("visual", True))
+        if ai:
+            plan_b = broll.plan_figures(words_out, new_duration, b_cfg, plan_b)
+        b_cfg["notes"] = notes = []
+        b_events = broll.prepare(plan_b, b_cfg, out_dir, ow, oh,
+                                 ctx.sub(0.455, 0.8 if ai else 0.495, "Escolhendo figuras pela fala"))
+        report["notes"] = notes
+        t_render = 0.8 if ai else 0.5
         report["broll"] = broll.public_events(b_events)
         report["broll_sfx"] = broll.sfx_events(b_events, float(b_cfg.get("volume") or 0.55)) if b_cfg.get("sfx") else []
 
@@ -161,6 +183,9 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
         report["jumpcut_times"] = [round(z["s"], 3) for z in plan if not z.get("ramp")]
     b_zooms, b_shakes = broll.motion_entries(b_events, new_duration, float(o["motion"].get("intensity") or 1)) \
         if b_events else ([], [])
+    if b_cfg.get("enabled") and b_cfg.get("sfx") and not p.get("external_sfx"):
+        report["broll_sfx"] = zoom_sounds(report.get("broll_sfx") or [], report.get("zoom_times") or [],
+                                          float(b_cfg.get("volume") or 0.55))
     zp = motion.zoompan_filter(plan + b_zooms, ow, oh, fps, b_shakes)
     if zp:
         vf.append(zp)
@@ -191,7 +216,7 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     if meta.get("has_audio"):
         inputs += ["-i", cut_wav.name]
     n_in = len(inputs) // 2
-    if b_events:
+    if any(e.get("input") for e in b_events):          # so sons/motions: nada para sobrepor
         b_args, b_parts, last = broll.overlay_graph(b_events, "[base]", n_in, ow, oh, fps)
         inputs += b_args
         n_in += sum(1 for a in b_args if a == "-i")
@@ -225,9 +250,19 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     name = ffmpeg.safe_name(Path(meta["name"]).stem) + "_editado.mp4"
     cmd = ffmpeg.ffmpeg_cmd(*inputs, *ffmpeg.filter_script_args(script.name), *maps,
                             "-sn", "-t", f"{new_duration:.3f}", *ffmpeg.encode_args("high"), name)
-    ffmpeg.run_with_progress(cmd, new_duration, ctx.sub(0.5, 0.99, "Renderizando video final..."), cwd=out_dir)
+    ffmpeg.run_with_progress(cmd, new_duration, ctx.sub(t_render, 0.97, "Renderizando video final..."), cwd=out_dir)
     cut_wav.unlink(missing_ok=True)
     out = out_dir / name
+    if o["music"]["enabled"] and meta.get("has_audio") and not p.get("external_sfx"):
+        from ..youtube import pipeline as ytp       # la dentro: a area YouTube importa este modulo
+
+        track = ytp.pick_music(o["music"].get("mood") or "calmo", o["music"].get("file"), len(words))
+        if track:
+            mixed = out_dir / "_com_trilha.mp4"
+            ytp.mix_audio(out, mixed, [], track, o["music"], None, 0.0, new_duration,
+                          ctx.sub(0.97, 0.99, "Colocando a trilha de fundo..."))
+            mixed.replace(out)
+            report["music"] = track.name
     thumb = ffmpeg.thumbnail(out, out_dir / "thumb.jpg", at=min(2.0, new_duration / 2))
     (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"media_id": media_id, "video": media.file_url(out),

@@ -120,6 +120,10 @@ LLM_MODEL = os.getenv("CLIPFORGE_LLM_MODEL", "qwen2.5:3b")
 LLM_TIMEOUT = float(os.getenv("CLIPFORGE_LLM_TIMEOUT", "90"))
 PEXELS_API_KEY = os.getenv("CLIPFORGE_PEXELS_API_KEY", os.getenv("PEXELS_API_KEY", ""))  # opcional e gratis
 
+# IA local para roteiro e figuras (core/local_ai.py). Na nuvem fica no volume, para nao baixar a cada vez que liga.
+LOCAL_AI = os.getenv("CLIPFORGE_LOCAL_AI", "on").lower() != "off"
+LOCAL_AI_DIR = Path(os.getenv("CLIPFORGE_LOCAL_AI_DIR", (DATA_DIR if CLOUD else MODELS_DIR) / "ia")).resolve()
+
 HOST = os.getenv("CLIPFORGE_HOST", "127.0.0.1")
 PORT = int(os.getenv("CLIPFORGE_PORT", "8000"))
 

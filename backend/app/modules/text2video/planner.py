@@ -16,8 +16,9 @@ import re
 from typing import Any
 
 from ... import config
-from ...core import storyboard
+from ...core import local_ai, storyboard
 from ..autoedit import broll
+from . import writer
 
 log = logging.getLogger("clipforge.t2v")
 
@@ -74,9 +75,10 @@ def _fill_theme(th: dict[str, Any], tpl: dict[str, Any] | None) -> dict[str, Any
 
 # ------------------------------------------------------------------ ideia curta -> roteiro
 
-def expand_idea(idea: str) -> tuple[str, str]:
-    """Ideia curta -> roteiro. Ollama local (gratis) se estiver rodando; senao um roteiro-base para editar.
-    Devolve (roteiro, origem) com origem "ia" ou "modelo"."""
+def expand_idea(idea: str, tone: str = "dark", seconds: int = 60,
+                progress=lambda *_: None) -> tuple[str, str, str]:
+    """Ideia curta -> (titulo, roteiro, origem). Ollama se ja estiver rodando no PC; senao a IA local do ClipForge
+    (origem "ia"); se o computador nao aguentar, um roteiro-base para editar (origem "modelo")."""
     idea = re.sub(r"\s+", " ", idea or "").strip()
     if config.LLM_ENABLED:
         import httpx
@@ -84,8 +86,8 @@ def expand_idea(idea: str) -> tuple[str, str]:
         try:
             if httpx.get(f"{config.LLM_URL}/api/tags", timeout=1.0).status_code == 200:
                 prompt = ("Escreva o roteiro de narração (português do Brasil, falado, frases curtas) de um vídeo curto "
-                          "de 40 a 70 segundos sobre a ideia abaixo. Comece com um gancho forte de uma frase, traga 3 "
-                          "pontos numerados com 'Primeiro', 'Segundo' e 'Terceiro', e termine com uma chamada para ação. "
+                          f"de {seconds} segundos sobre a ideia abaixo. Tom: {writer.tone(tone)['voice']}. Comece com um gancho "
+                          "forte de uma frase, não invente fatos e termine com uma chamada para ação. "
                           "Devolva só o texto falado, sem títulos, sem emojis e sem marcações.\n\n"
                           f"IDEIA: {idea[:600]}")
                 r = httpx.post(f"{config.LLM_URL}/api/generate", timeout=config.LLM_TIMEOUT,
@@ -93,9 +95,12 @@ def expand_idea(idea: str) -> tuple[str, str]:
                                      "options": {"temperature": 0.6}})
                 text = re.sub(r"[*#_`]+", "", (r.json().get("response") or "")).strip()
                 if len(text.split()) >= 25:
-                    return text, "ia"
+                    return "", text, "ia"
         except Exception:  # noqa: BLE001 - sem Ollama = roteiro-base
             pass
+    if not local_ai.problem("text"):
+        title, text = writer.write_script(idea, tone, seconds, progress)
+        return title, text, "ia"
     topic = idea.rstrip(".!?")
     low = topic[:1].lower() + topic[1:]
     script = (f"Você sabia que {low} pode mudar tudo? Fica até o final que eu te explico.\n"
@@ -104,7 +109,7 @@ def expand_idea(idea: str) -> tuple[str, str]:
               f"Terceiro: comece pequeno e repita todos os dias.\n"
               f"Antes parecia difícil, depois fica natural.\n"
               f"Salva esse vídeo e segue para mais dicas sobre {low}.")
-    return script, "modelo"
+    return "", script, "modelo"
 
 
 # ------------------------------------------------------------------ roteiro -> cenas

@@ -107,8 +107,8 @@ export const api = {
   zipUrl: (id: string) => engine(`/api/jobs/${id}/zip`),
   job: (id: string) => req<Job>('GET', `/api/jobs/${id}`),
   cancel: (id: string) => req('POST', `/api/jobs/${id}/cancel`),
-  transcribe: (media_id: string, model?: string, initial_prompt?: string, style?: Style, force = false) =>
-    req<Job>('POST', '/api/captions/transcribe', { media_id, model, initial_prompt, style, force }),
+  transcribe: (media_id: string, model?: string, initial_prompt?: string, style?: Style, force = false, render = false) =>
+    req<Job>('POST', '/api/captions/transcribe', { media_id, model, initial_prompt, style, force, render }),
   captions: (id: string) => req<Captions>('GET', `/api/captions/${id}`),
   saveCaptions: (id: string, c: Captions) => req<Captions>('PUT', `/api/captions/${id}`, c),
   regroup: (id: string, style: Style) => req<Captions>('POST', `/api/captions/${id}/regroup`, { style }),
@@ -160,6 +160,8 @@ export const api = {
   voiceSampleUrl: (id: string) => engine(`/api/voice/profiles/${id}/sample`),
   // texto para video
   t2vOptions: () => req<T2VOptions>('GET', '/api/t2v/options'),
+  t2vScript: (body: { text: string; tone: string; seconds: number }) => req<Job>('POST', '/api/t2v/script', body),
+  t2vDraw: (id: string, sid: string, prompt?: string) => req<Job>('POST', `/api/t2v/projects/${id}/scenes/${sid}/draw`, { prompt }),
   t2vPlan: (body: any) => req<Job>('POST', '/api/t2v/plan', body),
   t2vProjects: () => req<T2VProjectItem[]>('GET', '/api/t2v/projects'),
   t2vProject: (id: string) => req<T2VProject>('GET', `/api/t2v/projects/${id}`),
@@ -194,7 +196,7 @@ export type StyleInfo = { label: string; emoji: string; description: string; voi
   sfx: { zoom: string[]; cut: string[]; intro: string | null; density: number; volume: number }
   music: { mood: string; volume: number; duck: number }; broll?: boolean }
 export type BrollInfo = { topics: Record<string, { label: string; color: string; sfx: string[]; folder: string }>
-  library: number; library_videos: number; folder: string; pexels: boolean }
+  library: number; library_videos: number; folder: string; pexels: boolean; local_ai?: LocalAI }
 export type BrollEvent = { t: number; e: number; topic: string; topic_label: string; label: string; word: string
   phrase: string; kind: string; display?: string; source?: string; asset_name?: string; credit?: string
   sfx?: string; motion?: string }
@@ -227,11 +229,15 @@ export type T2VProject = {
 }
 export type T2VProjectItem = { id: string; title: string; format: string; scenes: number; updated_at: number; thumb: string | null; last_video: string | null }
 export type T2VCandidate = { provider: string; id: string; thumb: string; url: string; kind: string; credit: string }
+/** IA que roda no proprio computador: baixada no primeiro uso. */
+export type LocalAI = Record<'text' | 'image', { installed: boolean; problem: string | null; size_gb: number }>
 export type T2VOptions = {
   voices: Record<string, string>; default_voice: string
   templates: { id: string; name: string; niche: string; accent: string; font: string; description: string; dark_grid: boolean }[]
   images: { local: number; pexels: boolean; pixabay: boolean; openverse: boolean; ai: boolean; media_dirs: string[] }
-  ai: { enabled: boolean; kind: string | null }; music: string[]
+  ai: { enabled: boolean; kind: string | null }; music: string[]; local_ai: LocalAI
+  tones: Record<string, { label: string; music: string; style: string }>; styles: Record<string, string>
+  lengths: Record<string, string>; moods: Record<string, string>
   types: Record<string, string>; kenburns: Record<string, string>; transitions: Record<string, string>
   intensities: string[]; formats: string[]
 }

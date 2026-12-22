@@ -66,6 +66,7 @@ def resolve_style(style: dict[str, Any] | None) -> dict[str, Any]:
 
 def build_blocks(words: list[dict[str, Any]], words_per_block: int = 3, max_chars: int = 22,
                  max_gap: float = 0.6, max_dur: float = 3.5) -> list[dict[str, Any]]:
+    words = join_symbols(words)
     blocks: list[dict[str, Any]] = []
     cur: list[dict[str, Any]] = []
 
@@ -87,11 +88,50 @@ def build_blocks(words: list[dict[str, Any]], words_per_block: int = 3, max_char
         if STRONG_PUNCT.search(w["w"]) or (WEAK_PUNCT.search(w["w"]) and len(cur) >= 2):
             flush()
     flush()
+    blocks = _no_orphans(blocks, words_per_block, max_chars, max_gap, max_dur)
     # Evita que um bloco "pisque": estende ate o proximo se o vao for pequeno.
     for a, b in zip(blocks, blocks[1:]):
         if 0 < b["s"] - a["e"] < 0.25:
             a["e"] = b["s"]
     return blocks
+
+
+def join_symbols(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """O reconhecimento de fala separa "R" "$" "500" ou "50" "%": na legenda isso e uma palavra so."""
+    out: list[dict[str, Any]] = []
+    for w in words:
+        t = str(w["w"]).strip()
+        prev = out[-1]["w"] if out else ""
+        if out and ((re.fullmatch(r"(?:R|US)", prev) and t.startswith("$"))
+                    or (re.fullmatch(r"(?:R|US)?\$", prev) and t[:1].isdigit())
+                    or (prev[-1:].isdigit() and t[:1] == "%")):
+            out[-1] = {**out[-1], "w": prev + t, "e": w["e"], "emph": bool(out[-1].get("emph") or w.get("emph"))}
+        else:
+            out.append({**w, "w": t} if t else w)
+    return out
+
+
+def _no_orphans(blocks: list[dict[str, Any]], per_block: int, max_chars: int, max_gap: float,
+                max_dur: float) -> list[dict[str, Any]]:
+    """Palavra que sobrou sozinha no fim da frase junta com o bloco anterior ou puxa uma palavra dele."""
+    if per_block < 2:
+        return blocks
+    out: list[dict[str, Any]] = []
+    for b in blocks:
+        p = out[-1] if out else None
+        if p and len(b["words"]) == 1 and not STRONG_PUNCT.search(p["words"][-1]["w"]) and b["s"] - p["e"] <= max_gap:
+            both = p["words"] + b["words"]
+            if len(both) <= per_block and len(" ".join(w["w"] for w in both)) <= max_chars * 1.25 \
+                    and b["e"] - p["s"] <= max_dur:
+                out[-1] = {"s": p["s"], "e": b["e"], "words": both}
+                continue
+            if len(p["words"]) >= 3 and not WEAK_PUNCT.search(p["words"][-1]["w"]) \
+                    and len(p["words"][-1]["w"]) + len(b["words"][0]["w"]) < max_chars:
+                last = p["words"][-1]
+                out[-1] = {"s": p["s"], "e": p["words"][-2]["e"], "words": p["words"][:-1]}
+                b = {"s": last["s"], "e": b["e"], "words": [last] + b["words"]}
+        out.append(b)
+    return out
 
 
 def normalize_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -5,6 +5,7 @@ vocabulario (initial_prompt); nesse caso, e em idiomas fora da lista, quem trans
 """
 from __future__ import annotations
 
+import gc
 import math
 import threading
 from pathlib import Path
@@ -51,6 +52,14 @@ def load() -> Any:
             vad = onnx_asr.load_vad("silero", _download(VAD), providers=["CPUExecutionProvider"])
             _model = asr.with_vad(vad, min_silence_duration_ms=400, speech_pad_ms=200).with_timestamps()
         return _model
+
+
+def unload() -> None:
+    """Libera memoria para a IA local (roteiro e figuras). O modelo volta no proximo uso."""
+    global _model
+    with _lock:
+        _model = None
+    gc.collect()
 
 
 def words_from_tokens(tokens: list[str], times: list[float], logprobs: list[float] | None,

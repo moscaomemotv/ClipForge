@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { ModelSelect, speechModel } from '../components/ModelSelect'
-import { Captions as CapIcon, Download, Merge, Sparkles, Trash2, Wand2, Clapperboard, RefreshCcw } from 'lucide-react'
+import { Download, Merge, Sparkles, Trash2, Wand2, Clapperboard, RefreshCcw } from 'lucide-react'
 import { api, engine, fmtTime, type Block, type Captions, type Media, type Presets } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { saveRender } from '../lib/cloud'
 import { MediaPicker } from '../components/MediaPicker'
 import { CaptionOverlay, StylePanel, resolveStyle } from '../components/Captions'
 import { Card, DownloadLink, ErrorNote, Field, JobBar } from '../components/ui'
+import { Advanced, Choice } from '../components/Choice'
+
+const LOOK: Record<string, [string, string]> = {
+  viral: ['Viral', 'Grande, amarelo na palavra'], karaoke: ['Karaokê', 'Acende conforme fala'], highlight: ['Destaque', 'Verde na palavra'],
+  word: ['Uma palavra', 'Uma por vez, no meio'], minimal: ['Discreta', 'Caixa escura, menor'],
+}
 
 export function CaptionsPage({ presets }: { presets: Presets | null }) {
   const [media, setMedia] = useState<Media | null>(null)
@@ -18,7 +24,17 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
   const video = useRef<HTMLVideoElement>(null)
   const [now, setNow] = useState(0)
 
-  const tr = useJob(async () => { if (media) setCaps(await api.captions(media.id)) })
+  const [preset, setPreset] = useState('viral')
+
+  const tr = useJob(async (j) => {
+    if (!media) return
+    setCaps(await api.captions(media.id))
+    if (j.result.video) {
+      render.setJob(j)
+      saveRender({ module: 'captions', title: `Legenda: ${media.name}`, source_name: media.name,
+        duration: media.duration, score: null, local_url: j.result.video }).catch(() => {})
+    }
+  })
   const render = useJob((j) => {
     if (media) saveRender({ module: 'captions', title: `Legenda: ${media.name}`, source_name: media.name,
       duration: media.duration, score: null, local_url: j.result.video }).catch(() => {})
@@ -45,10 +61,11 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
     update({ ...caps, blocks })
   }
 
-  async function transcribe() {
+  async function transcribe(auto: boolean) {
     if (!media) return
     setError(null)
-    try { tr.setJob(await api.transcribe(media.id, speechModel(model, presets), prompt || undefined, caps?.style, true)) }
+    render.setJob(null)
+    try { tr.setJob(await api.transcribe(media.id, speechModel(model, presets), prompt || undefined, auto ? { preset } : caps?.style, auto ? !!prompt : true, auto)) }
     catch (e: any) { setError(e.message) }
   }
 
@@ -68,28 +85,50 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
   const activeIdx = caps ? caps.blocks.findIndex((b) => now >= b.s && now < b.e) : -1
 
   return (
-    <div className="grid gap-5">
-      <Card title="Legendagem automática" icon={<CapIcon className="h-5 w-5" />}>
+    <div className="grid grid-cols-1 gap-5">
+      <Card>
         <MediaPicker selected={media} onSelect={setMedia} />
         {media && (
-          <div className="mt-5 grid items-end gap-3 md:grid-cols-[160px_1fr_auto]">
+          <div className="mt-5 grid gap-4">
+          <div>
+            <p className="label mb-2">Estilo da legenda</p>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+              {Object.keys(presets?.presets ?? {}).map((k) => <Choice key={k} on={preset === k} onClick={() => setPreset(k)} title={LOOK[k]?.[0] ?? k} desc={LOOK[k]?.[1]} />)}
+            </div>
+          </div>
+          <button className="btn btn-primary justify-self-start !px-6 !py-3" disabled={tr.running || render.running} onClick={() => transcribe(true)}>
+            <Wand2 className="h-5 w-5" />Legendar automaticamente
+          </button>
+          <Advanced title="Nomes difíceis e modelo de fala">
+          <div className="grid items-end gap-3 md:grid-cols-[160px_1fr_auto]">
             <Field label="Transcrição" hint="Parakeet = rápido e preciso">
               <ModelSelect value={model} onChange={setModel} presets={presets} />
             </Field>
             <Field label="Vocabulário (opcional)" hint="Nomes e marcas ajudam a transcrição (usa o Whisper, mais lento)">
               <input className="field" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ex.: ClipForge, Marcelo, Reels, TikTok" />
             </Field>
-            <button className="btn btn-primary" disabled={tr.running} onClick={transcribe}>
-              <Wand2 className="h-4 w-4" />{caps ? 'Transcrever de novo' : 'Transcrever'}
+            <button className="btn btn-ghost" disabled={tr.running} onClick={() => transcribe(false)}>
+              <Wand2 className="h-4 w-4" />Só transcrever
             </button>
+          </div>
+          </Advanced>
           </div>
         )}
         <JobBar job={tr.job} />
         <ErrorNote error={error} />
+        {render.job?.status === 'done' && (
+          <div className="mt-5 grid justify-items-center gap-3">
+            <video src={render.job.result.video} controls className="max-h-[60vh] rounded-xl bg-black" />
+            <div className="flex flex-wrap items-center gap-3">
+              <DownloadLink href={render.job.result.video}><Download className="h-4 w-4" />Baixar MP4</DownloadLink>
+              <span className="text-xs text-slate-400">Alguma palavra errada? Corrija abaixo e exporte de novo.</span>
+            </div>
+          </div>
+        )}
       </Card>
 
       {media && caps && style && (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
           <Card title="Preview" icon={<Sparkles className="h-5 w-5" />}
             right={<span className="text-xs text-slate-400">{caps.blocks.length} blocos{dirty ? ' · salvando...' : ' · salvo'}</span>}>
             <div className="relative mx-auto flex max-h-[70vh] items-center justify-center overflow-hidden rounded-xl bg-black">
@@ -105,13 +144,8 @@ export function CaptionsPage({ presets }: { presets: Presets | null }) {
               <DownloadLink href={engine(`/api/captions/${media.id}/export/vtt`)}><Download className="h-4 w-4" />.VTT</DownloadLink>
               <DownloadLink href={engine(`/api/captions/${media.id}/export/ass`)}><Download className="h-4 w-4" />.ASS</DownloadLink>
             </div>
-            <JobBar job={render.job} />
-            {render.job?.status === 'done' && (
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <video src={render.job.result.video} controls className="max-h-80 rounded-xl" />
-                <DownloadLink href={render.job.result.video}><Download className="h-4 w-4" />Baixar MP4</DownloadLink>
-              </div>
-            )}
+            {render.running && <JobBar job={render.job} />}
+            {render.job?.status === 'error' && <JobBar job={render.job} />}
           </Card>
 
           <Card title="Estilo" right={

@@ -1,6 +1,6 @@
-"""Conector modular de imagem por IA (desligado por padrao: tudo gratis e local).
+"""Figuras por IA. O padrao e a IA local e gratis (core/local_ai.py: baixa uma vez e roda no computador).
 
-Para plugar, escolha UM jeito no arquivo .env do ClipForge:
+Para usar outro gerador no lugar dela, escolha UM jeito no arquivo .env do ClipForge:
 
 1) Stable Diffusion local (AUTOMATIC1111 / Forge / SD.Next com --api; roda em GPU AMD via DirectML/ZLUDA):
      CLIPFORGE_IMAGE_AI=a1111
@@ -24,6 +24,8 @@ import os
 from pathlib import Path
 from typing import Any, Callable
 
+from ...core import local_ai
+
 log = logging.getLogger("clipforge.t2v.ai")
 
 NEGATIVE = "texto, letras, marca d'água, logo, deformado, borrado, baixa qualidade, text, watermark, blurry, lowres"
@@ -38,7 +40,10 @@ def _cfg() -> tuple[str, str, str]:
 def status() -> dict[str, Any]:
     kind, url, _ = _cfg()
     ok = bool(kind) and (kind.startswith("plugin:") or bool(url))
-    return {"enabled": ok, "kind": kind.split(":")[0] if kind else None}
+    if ok:
+        return {"enabled": True, "kind": kind.split(":")[0], "local": None}
+    st = local_ai.status()
+    return {"enabled": st["image"]["problem"] is None, "kind": "local", "local": st}
 
 
 def prompt_for(scene: dict[str, Any], theme: dict[str, Any] | None = None) -> str:

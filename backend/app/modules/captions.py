@@ -62,12 +62,15 @@ def default_captions(media_id: str, style: dict[str, Any] | None = None) -> dict
 def job_transcribe(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     media_id = p["media_id"]
     ctx.progress(0.02, "Extraindo audio...")
-    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.05, 0.95, "Transcrevendo..."),
+    tr = ensure_transcript(media_id, p.get("model"), ctx.sub(0.05, 0.6 if p.get("render") else 0.95, "Transcrevendo..."),
                            p.get("initial_prompt"), force=bool(p.get("force")))
     caps = default_captions(media_id, p.get("style"))
     n_words = len(all_words(tr))
-    return {"media_id": media_id, "words": n_words, "blocks": len(caps["blocks"]),
-            "model": tr.get("model"), "elapsed": tr.get("elapsed")}
+    out = {"media_id": media_id, "words": n_words, "blocks": len(caps["blocks"]),
+           "model": tr.get("model"), "elapsed": tr.get("elapsed")}
+    if p.get("render") and caps["blocks"]:       # automatico: ja entrega o video legendado
+        out.update(render_captions(ctx, media_id, caps, 0.6))
+    return out
 
 
 def burn(src: Path, out: Path, blocks: list[dict[str, Any]], style: dict[str, Any], width: int, height: int,
@@ -84,17 +87,21 @@ def burn(src: Path, out: Path, blocks: list[dict[str, Any]], style: dict[str, An
 @register("captions_render")
 def job_captions_render(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     media_id = p["media_id"]
-    meta = media.get_meta(media_id)
     if p.get("blocks") is not None:
         caps = save_captions(media_id, p["blocks"], p.get("style") or {})
     else:
         caps = load_captions(media_id) or default_captions(media_id, p.get("style"))
+    return render_captions(ctx, media_id, caps)
+
+
+def render_captions(ctx: JobContext, media_id: str, caps: dict[str, Any], start: float = 0.02) -> dict[str, Any]:
+    meta = media.get_meta(media_id)
     out_dir = media.output_dir("captions", ctx.job_id)
     name = ffmpeg.safe_name(Path(meta["name"]).stem) + "_legendado.mp4"
     out = out_dir / name
-    ctx.progress(0.02, "Renderizando legenda no video...")
+    ctx.progress(start, "Renderizando legenda no video...")
     burn(media.source_path(media_id), out, caps["blocks"], caps["style"], meta["width"], meta["height"],
-         meta["duration"], ctx.sub(0.02, 0.98, "Renderizando legenda no video..."))
+         meta["duration"], ctx.sub(start, 0.98, "Renderizando legenda no video..."))
     for fmt in ("srt", "vtt"):
         (out_dir / f"{out.stem}.{fmt}").write_text(export_text(caps, fmt), encoding="utf-8")
     return {"video": media.file_url(out), "srt": media.file_url(out_dir / f"{out.stem}.srt"),
