@@ -28,12 +28,14 @@ Step "Verificando ferramentas"
 $pkgs = @(
     @{ cmd = "uv";     id = "astral-sh.uv";      name = "uv (gerenciador Python)" },
     @{ cmd = "node";   id = "OpenJS.NodeJS.LTS"; name = "Node.js LTS" },
-    @{ cmd = "ffmpeg"; id = "Gyan.FFmpeg";       name = "FFmpeg (build full, com AMD AMF)" }
+    # FFmpeg fixo na 9.0.2: a 9.1 trava no "tpad+apad com -t" usado ao trocar a voz de um video
+    @{ cmd = "ffmpeg"; id = "Gyan.FFmpeg";       name = "FFmpeg 9.0.2 (build full, com AMD AMF)"; version = "9.0.2" }
 )
 foreach ($p in $pkgs) {
     if (Has $p.cmd) { Write-Host "  [ok] $($p.name)" -ForegroundColor Green; continue }
     Write-Host "  [..] instalando $($p.name)" -ForegroundColor Yellow
-    winget install -e --id $p.id --accept-source-agreements --accept-package-agreements --silent
+    $extra = @(); if ($p.version) { $extra = @("--version", $p.version) }
+    winget install -e --id $p.id @extra --accept-source-agreements --accept-package-agreements --silent
     Refresh-Path
 }
 Refresh-Path
