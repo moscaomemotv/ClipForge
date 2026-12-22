@@ -329,6 +329,7 @@ def split_long(raw: list[dict[str, Any]], words: list[dict[str, Any]], max_s: fl
 def snap_to_sentences(raw: list[dict[str, Any]], words: list[dict[str, Any]], reach: int = 3) -> list[dict[str, Any]]:
     """Troca de cena que cai a poucas palavras do fim de uma frase vai para o fim da frase (a figura nao muda no meio dela)."""
     ends = {i + 1 for i, x in enumerate(words) if x["w"][-1] in ".!?…"}
+    gone: list[int] = []
     for a, b in zip(raw, raw[1:]):
         k = next((i for i, x in enumerate(words) if x["s"] >= b["start"] - 0.01), len(words))
         if k in ends or k >= len(words):
@@ -339,7 +340,11 @@ def snap_to_sentences(raw: list[dict[str, Any]], words: list[dict[str, Any]], re
             if a["start"] + 1.0 < t < b["end"] - 1.0:
                 a["end"] = b["start"] = t
                 break
-    return raw
+            if e > k and abs(t - b["end"]) < 0.05 and t - a["start"] <= 7.5 and id(a) not in gone:
+                a["end"] = b["end"]                  # a cena seguinte era so o resto da frase
+                gone.append(id(b))
+                break
+    return [s for s in raw if id(s) not in gone]
 
 
 def plan_scenes(p: dict[str, Any], words: list[dict[str, Any]], duration: float) -> None:

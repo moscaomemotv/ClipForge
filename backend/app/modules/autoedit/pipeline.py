@@ -216,7 +216,7 @@ def job_autoedit(ctx: JobContext, p: dict[str, Any]) -> dict[str, Any]:
     if meta.get("has_audio"):
         inputs += ["-i", cut_wav.name]
     n_in = len(inputs) // 2
-    if b_events:
+    if any(e.get("input") for e in b_events):          # so sons/motions: nada para sobrepor
         b_args, b_parts, last = broll.overlay_graph(b_events, "[base]", n_in, ow, oh, fps)
         inputs += b_args
         n_in += sum(1 for a in b_args if a == "-i")

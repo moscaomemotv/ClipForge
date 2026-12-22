@@ -38,7 +38,7 @@ def test_marca_de_tempo_sai(text):
 
 
 def test_parse_shots():
-    got = writer.parse_shots("1. Foggy forest at night | dark forest\n**2.** \"Old lighthouse in a storm\" | storm lighthouse\nlixo\n3) abc")
+    got = writer.parse_shots("1. Era uma noite => Foggy forest at night | dark forest\n**2.** \"Old lighthouse in a storm\" | storm lighthouse\nlixo\n3) abc")
     assert got == {1: ("Foggy forest at night", "dark forest"), 2: ("Old lighthouse in a storm", "storm lighthouse")}
 
 
@@ -47,6 +47,8 @@ def test_troca_de_cena_vai_para_o_fim_da_frase():
     raw = [{"start": 0.0, "end": 3.0}, {"start": 3.0, "end": 5.0}]
     project.snap_to_sentences(raw, ws)
     assert raw[0]["end"] == raw[1]["start"] == 2.5
+    raw = [{"start": 0.0, "end": 1.5}, {"start": 1.5, "end": 2.5}, {"start": 2.5, "end": 5.0}]
+    assert [(s["start"], s["end"]) for s in project.snap_to_sentences(raw, ws)] == [(0.0, 2.5), (2.5, 5.0)]
 
 
 def _project(monkeypatch, tmp_path, provider="ai"):

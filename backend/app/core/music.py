@@ -187,5 +187,6 @@ def _make_missing() -> None:
 
 
 def folder(mood: str) -> Path:
-    d = MUSIC_DIR / mood
-    return d if mood and d.is_dir() and any(d.iterdir()) else MUSIC_DIR / ALIAS.get(mood, mood or "_")
+    """Pasta da trilha do app para o clima (os nomes dos estilos do YouTube caem na mais parecida)."""
+    mood = ALIAS.get(mood, mood)
+    return MUSIC_DIR / (mood if mood in MOODS else "calmo")

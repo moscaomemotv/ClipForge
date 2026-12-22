@@ -27,9 +27,12 @@ def _load(pid: str, request: Request) -> dict[str, Any]:
 @router.get("/options")
 def options(request: Request) -> dict[str, Any]:
     owner = auth.owner(request)
+    voice = profiles.get_settings(owner)["default_voice"]
+    if voice == profiles.DEFAULT_VOICE:      # ninguem escolheu: a voz neural online e bem mais natural para narrar
+        voice = "edge:pt-BR-AntonioNeural"
     return {
         "voices": voice_api.voice_options(owner),
-        "default_voice": profiles.get_settings(owner)["default_voice"],
+        "default_voice": voice,
         "templates": [{"id": t["id"], "name": t["name"], "niche": t["niche"], "accent": t["accent"],
                        "font": t["caption"].get("font"), "description": t["description"],
                        "dark_grid": any(layer.get("type") == "darkGrid" for layer in t["layers"])}

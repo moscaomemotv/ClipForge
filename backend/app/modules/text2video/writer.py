@@ -86,14 +86,14 @@ def parse_shots(text: str) -> dict[int, tuple[str, str]]:
         m = _ROW.match(ln.strip())
         if not m:
             continue
-        shot, _, q = m.group(2).partition("|")
+        shot, _, q = m.group(2).rpartition("=>")[2].partition("|")      # antes do "=>" vem o comeco da fala (ancora)
         shot, q = (re.sub(r"[*_`\"]+", "", x).strip(" .:-") for x in (shot, q))
         if len(shot) > 5:
-            out[int(m.group(1))] = (shot[:220], " ".join(q.split()[:4])[:60])
+            out[int(m.group(1))] = (shot[:220], " ".join(q.replace(",", " ").split()[:4])[:60])
     return out
 
 
-def art_direct(scenes: list[dict[str, Any]], title: str, progress: Progress = lambda *_: None, batch: int = 12) -> int:
+def art_direct(scenes: list[dict[str, Any]], title: str, progress: Progress = lambda *_: None, batch: int = 8) -> int:
     """Preenche "prompt" e "query_en" das cenas que ainda nao tem. Devolve quantas ficaram prontas."""
     todo = [s for s in scenes if s.get("text") and not s.get("prompt")]
     if not todo:
@@ -101,7 +101,8 @@ def art_direct(scenes: list[dict[str, Any]], title: str, progress: Progress = la
     system = ("You are the art director of a faceless YouTube channel. For each narration line you choose ONE concrete picture "
               "that shows what the line is about. Describe only things a camera can see: place, main object, light, mood. "
               "Prefer landscapes, buildings, objects, animals and distant silhouettes. Avoid close-up faces, hands, crowds, "
-              "text, signs, letters, charts and screens. Every picture must differ from the others and fit the video topic.")
+              "text, signs, letters, charts and screens. When a line only continues the previous one, stay with the same subject "
+              "and place in a new angle. Every picture must differ from the others and fit the video topic.")
     done = 0
     topic = title or " ".join(s["text"] for s in todo)[:200]
     with local_ai.Writer(lambda v, m: progress(0.6 * v, m)) as ai:
@@ -111,9 +112,11 @@ def art_direct(scenes: list[dict[str, Any]], title: str, progress: Progress = la
             rows = "\n".join(f"{i}. {s['text'][:240]}" for i, s in enumerate(part, 1))
             user = (f"Video topic: {topic}\n\nNarration (Portuguese):\n{rows}\n\n"
                     f"Answer in English with exactly {len(part)} lines, one per narration line, in this format:\n"
-                    "number. picture description in 8 to 18 words | 2 or 3 word stock photo search")
-            text = ai.ask(system, user, 45 * len(part) + 40, 0.5, lambda n, k=k, m=len(part): progress(
-                0.6 + 0.4 * (k + m * min(1, n / (32 * m))) / len(todo), "Imaginando as figuras de cada cena..."))
+                    "number. <first three Portuguese words of that line> => picture description in 8 to 18 words | "
+                    "2 or 3 word stock photo search\n"
+                    "Never shift lines: the picture of line N must illustrate line N.")
+            text = ai.ask(system, user, 60 * len(part) + 40, 0.5, lambda n, k=k, m=len(part): progress(
+                0.6 + 0.4 * (k + m * min(1, n / (42 * m))) / len(todo), "Imaginando as figuras de cada cena..."))
             for i, (shot, q) in parse_shots(text).items():
                 if 1 <= i <= len(part):
                     part[i - 1]["prompt"] = shot

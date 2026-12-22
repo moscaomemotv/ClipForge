@@ -52,10 +52,15 @@ def pick_music(mood: str, wanted: str | None, seed: int) -> Path | None:
         p = (config.MUSIC_DIR / wanted).resolve()
         if config.MUSIC_DIR.resolve() in p.parents and p.is_file():
             return p
-    musicgen.ensure_music()
-    d = musicgen.folder(mood)
-    pool = [p for p in d.glob("*") if p.suffix.lower() in MUSIC_EXTS] if d.is_dir() else []
-    pool = pool or [p for p in config.MUSIC_DIR.glob("*") if p.suffix.lower() in MUSIC_EXTS]
+    def tracks(d: Path) -> list[Path]:
+        return [p for p in d.glob("*") if p.suffix.lower() in MUSIC_EXTS] if d.is_dir() else []
+
+    # as musicas da pessoa vem antes das trilhas que o app cria
+    pool = [p for p in tracks(config.MUSIC_DIR / mood) if not p.name.startswith("clipforge-")] if mood else []
+    pool = pool or tracks(config.MUSIC_DIR)
+    if not pool:
+        musicgen.ensure_music()
+        pool = tracks(musicgen.folder(mood))
     return random.Random(seed).choice(sorted(pool)) if pool else None
 
 

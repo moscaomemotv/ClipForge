@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Activity, Captions, Cpu, Scissors, Smartphone, Wand } from 'lucide-react'
+import { Activity, Captions, Cpu, FileVideo, Scissors, Smartphone, Wand } from 'lucide-react'
 import { api, type Job } from '../lib/api'
 import { Card } from '../components/ui'
 import { InstallApp } from '../components/InstallApp'
 import type { Page } from '../App'
 
 const KIND: Record<string, string> = { transcribe: 'Transcrição', captions_render: 'Legenda queimada', clips: 'Cortes',
-  clip_render: 'Re-render de corte', autoedit: 'Auto-Editor' }
+  clip_render: 'Re-render de corte', autoedit: 'Edição automática', t2v_auto: 'Texto para vídeo', t2v_plan: 'Cenas do vídeo',
+  t2v_render: 'Texto para vídeo', t2v_script: 'Roteiro por IA', t2v_draw: 'Figura por IA', t2v_narrate: 'Narração' }
 const STATUS: Record<string, string> = { queued: 'na fila', running: 'rodando', done: 'concluído', error: 'erro', canceled: 'cancelado' }
 
 export function Dashboard({ go }: { go: (p: Page) => void }) {
@@ -21,15 +22,16 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
   }, [])
 
   const modules: { id: Page; title: string; desc: string; icon: any }[] = [
-    { id: 'clips', title: 'Cortes Automáticos', desc: 'Link do YouTube ou vídeo longo → cortes 9:16 com ganchos, rosto enquadrado e legenda.', icon: Scissors },
-    { id: 'captions', title: 'Legendagem', desc: 'Transcrição PT-BR por palavra, editor visual e exportação MP4/SRT/VTT/ASS.', icon: Captions },
-    { id: 'autoedit', title: 'Auto-Editor', desc: 'Corta silêncios, corrige cor, aplica zooms e masteriza o áudio em -14 LUFS.', icon: Wand },
+    { id: 'autoedit', title: 'Editar meu vídeo', desc: 'Envie o que você gravou. Sai sem silêncios, legendado e com som limpo. Efeitos e figuras são opcionais.', icon: Wand },
+    { id: 'captions', title: 'Legendar vídeo', desc: 'Envie um vídeo e baixe com a legenda pronta. Dá para corrigir qualquer palavra.', icon: Captions },
+    { id: 'text2video', title: 'Texto para vídeo', desc: 'Escreva uma ideia ou cole o texto da IA. O app narra, desenha as figuras e monta. Bom para canal dark.', icon: FileVideo },
+    { id: 'clips', title: 'Cortes de vídeo longo', desc: 'Link do YouTube ou vídeo longo. O app acha os melhores trechos e faz em 9:16.', icon: Scissors },
   ]
 
   return (
     <div className="grid grid-cols-1 gap-5">
       <InstallApp />
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {modules.map((m) => (
           <button key={m.id} onClick={() => go(m.id)} className="glass glass-hud group p-6 text-left transition hover:-translate-y-1">
             <m.icon className="h-8 w-8 text-cyan-300 transition group-hover:drop-shadow-[0_0_12px_rgba(34,211,238,.9)]" />
@@ -50,7 +52,7 @@ export function Dashboard({ go }: { go: (p: Page) => void }) {
           )}
         </Card>
         <Card title="Atividade" icon={<Activity className="h-5 w-5" />}>
-          {jobs.length === 0 ? <p className="text-sm text-slate-400">Nenhum job ainda. Escolha um módulo acima para começar.</p> : (
+          {jobs.length === 0 ? <p className="text-sm text-slate-400">Nada feito ainda. Escolha acima o que você quer fazer.</p> : (
             <div className="grid max-h-80 gap-2 overflow-y-auto">
               {jobs.slice(0, 20).map((j) => (
                 <div key={j.id} className="flex items-center gap-3 rounded-xl bg-slate-900/40 px-3 py-2 text-sm">

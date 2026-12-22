@@ -61,3 +61,10 @@ def test_so_efeitos_sem_imagem(tmp_path):
     assert broll.sfx_events(ready, 0.5)
     s = pipeline.zoom_sounds([{"t": 5.0, "sound": "ding"}], [1.0, 5.5, 12.0], 0.5)
     assert [e["sound"] for e in s] == ["swipe", "ding", "pop"]
+
+
+def test_palavra_sem_duracao_nao_some_no_corte():
+    from app.core.transcribe import remap_words
+
+    words = [{"w": "$", "s": 25.12, "e": 25.42}, {"w": "500", "s": 25.42, "e": 25.42}, {"w": "por", "s": 25.42, "e": 26.0}]
+    assert [w["w"] for w in remap_words(words, [(0, 4), (21.7, 27.9)])] == ["$", "500", "por"]

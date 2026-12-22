@@ -153,6 +153,19 @@ def test_autoedit_com_broll(marketing_video, tmp_path, monkeypatch):
     assert len(raw) == 3
 
 
+def test_autoedit_so_sons_e_trilha(marketing_video):
+    """Preset "Dinamico" da tela: efeitos sonoros e motions sem imagem por cima, com trilha."""
+    job = db.create_job("autoedit", {})
+    res = ae.job_autoedit(Ctx(job["id"]), {"media_id": marketing_video["id"], "options": {
+        "silence": {"enabled": False}, "music": {"enabled": True, "mood": "calmo"},
+        "broll": {"enabled": True, "visual": False, "sfx": True, "motion": True}}})
+    rep = res["report"]
+    assert rep["sfx"] >= 1 and rep["music"].startswith("clipforge-calmo")
+    assert not any(e.get("display") for e in rep["broll"])
+    info = ffmpeg.probe(config.DATA_DIR / res["video"].removeprefix("/files/").split("?")[0])
+    assert info["has_audio"] and abs(info["duration"] - rep["output_duration"]) < 0.3
+
+
 def test_youtube_marketing(marketing_video, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "BROLL_DIR", tmp_path / "vazio")
     job = db.create_job("youtube_edit", {})
