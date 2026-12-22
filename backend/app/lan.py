@@ -46,6 +46,8 @@ def lan_ip() -> str:
 
 
 def is_local(request: Request) -> bool:
+    if config.CLOUD:   # atras de proxy: o IP nao prova que e "o proprio PC"
+        return False
     return (request.client.host if request.client else "") in LOOPBACK
 
 
@@ -76,7 +78,7 @@ _LOGIN = """<!doctype html><html lang="pt-br"><meta name="viewport" content="wid
 
 async def guard(request: Request, call_next) -> Response:
     """Middleware: libera o proprio PC; outros aparelhos precisam do codigo."""
-    if is_local(request):
+    if config.CLOUD or is_local(request):   # na nuvem quem protege e o login (obrigatorio)
         return await call_next(request)
     key = access_key()
     given = request.query_params.get("key", "").strip().upper()

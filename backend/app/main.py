@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -12,7 +14,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import accounts, auth, cloud, config, db, lan, worker
+from . import accounts, auth, cloud, cloud_runtime, config, db, lan, worker
 from . import publish as _publish  # noqa: F401  (registra o job de publicacao)
 from .core import brands, ffmpeg, media, motion_engine, qc, scene_planner, sfx, subtitles, templates, theme
 from .core.transcribe import words_in_range
@@ -35,11 +37,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(_app: FastAPI):
     from .core.luts import ensure_luts
 
+    cloud_runtime.start()
     db.init_db()
     ensure_luts()
     sfx.ensure_sfx()
     worker.start()
     yield
+    cloud_runtime.stop()
 
 
 app = FastAPI(title="ClipForge", version="0.6.0", lifespan=lifespan,
@@ -58,6 +62,8 @@ async def security_headers(request: Request, call_next):
     resp.headers.setdefault("X-Frame-Options", "DENY")
     if request.url.path.startswith(("/auth/", "/api/accounts", "/api/cloud")):
         resp.headers["Cache-Control"] = "no-store"
+    elif config.CLOUD:   # o CDN da Vercel fica no meio: nada de uma conta pode ficar guardado la
+        resp.headers.setdefault("Cache-Control", "private, no-cache")
     return resp
 
 
@@ -79,6 +85,12 @@ def _404(fn, *a):
 
 
 # ------------------------------------------------------------------ sistema
+
+@app.get("/api/ping")
+def ping() -> dict[str, Any]:
+    """Resposta leve e publica: o site usa para saber se a nuvem ja ligou."""
+    return {"ok": True, "cloud": config.CLOUD}
+
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
@@ -210,6 +222,78 @@ def upload(file: UploadFile = File(...)) -> dict[str, Any]:
         raise HTTPException(400, str(e)) from e
     except ffmpeg.FFmpegError as e:
         raise HTTPException(400, f"Video invalido: {e}") from e
+
+
+# Envio em partes: o site da Vercel limita o tamanho e o tempo de cada pedido, e um video grande
+# passa disso. Cada parte pode ser repetida se a internet cair.
+CHUNK_MAX = 8 * 1024 * 1024
+UPLOAD_MAX = int(os.getenv("CLIPFORGE_UPLOAD_MAX_GB", "10")) * 1024 ** 3
+
+
+class UploadStart(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    size: int = Field(gt=0)
+
+
+def _upload_part(upload_id: str) -> Path:
+    if not (upload_id.isascii() and upload_id.isalnum()):
+        raise HTTPException(404, "Envio nao encontrado")
+    p = config.UPLOAD_TMP / f"{upload_id}.part"
+    if not p.is_file():
+        raise HTTPException(404, "O envio foi interrompido. Escolha o video de novo.")
+    return p
+
+
+@app.post("/api/uploads")
+def upload_start(body: UploadStart) -> dict[str, Any]:
+    if Path(body.name).suffix.lower() not in media.VIDEO_EXTS:
+        raise HTTPException(400, "Formato nao suportado. Envie MP4, MOV, MKV ou WEBM.")
+    if body.size > UPLOAD_MAX:
+        raise HTTPException(400, f"Video muito grande (max. {UPLOAD_MAX >> 30} GB).")
+    config.UPLOAD_TMP.mkdir(parents=True, exist_ok=True)
+    for old in config.UPLOAD_TMP.glob("*.part"):   # envios abandonados
+        if time.time() - old.stat().st_mtime > 6 * 3600:
+            old.unlink(missing_ok=True)
+    upload_id = media.new_media_id()
+    (config.UPLOAD_TMP / f"{upload_id}.part").touch()
+    return {"id": upload_id, "chunk": 4 * 1024 * 1024}
+
+
+@app.put("/api/uploads/{upload_id}")
+async def upload_chunk(upload_id: str, offset: int, request: Request) -> dict[str, int]:
+    part = _upload_part(upload_id)
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > CHUNK_MAX:
+            raise HTTPException(413, "Parte grande demais")
+    size = part.stat().st_size
+    # parte repetida (a resposta anterior se perdeu): regrava no mesmo lugar. Buraco no meio: avisa onde parou
+    if offset < 0 or offset > size:
+        return {"received": size}
+    if offset + len(data) > UPLOAD_MAX:
+        raise HTTPException(413, "Video muito grande")
+    with part.open("r+b") as f:
+        f.seek(offset)
+        f.write(data)
+    return {"received": max(size, offset + len(data))}
+
+
+@app.post("/api/uploads/{upload_id}/finish")
+def upload_finish(upload_id: str, body: UploadStart) -> dict[str, Any]:
+    part = _upload_part(upload_id)
+    if part.stat().st_size != body.size:
+        raise HTTPException(409, "O envio ficou incompleto. Tente de novo.")
+    ext = Path(body.name).suffix.lower()
+    if ext not in media.VIDEO_EXTS:
+        raise HTTPException(400, "Formato nao suportado.")
+    src = part.rename(part.with_suffix(ext))
+    try:
+        return media.register_file(src, Path(body.name).name)
+    except (ValueError, ffmpeg.FFmpegError) as e:
+        raise HTTPException(400, f"Video invalido: {e}") from e
+    finally:
+        src.unlink(missing_ok=True)
 
 
 @app.get("/api/media/{media_id}")
@@ -670,7 +754,7 @@ def run() -> None:
     import uvicorn
 
     print(f"\n  ClipForge rodando em http://127.0.0.1:{config.PORT}\n")
-    if lan.enabled():
+    if lan.enabled() and not config.CLOUD:
         i = lan.info()
         print(f"  MODO CELULAR ligado. No celular (mesmo Wi-Fi), abra: http://{i['ip']}:{config.PORT}")
         print(f"  Codigo de acesso: {i['key']}   (ou leia o QR code no Painel do ClipForge)\n")

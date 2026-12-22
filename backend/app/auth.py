@@ -12,6 +12,7 @@ funciona como antes (modo local, sem conta).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -23,7 +24,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from . import config, db, security
@@ -40,6 +41,7 @@ OAUTH_PROVIDERS = {"google": "google", "apple": "apple", "facebook": "facebook",
 _settings_cache: dict[str, Any] = {"t": 0.0, "data": None}
 _otp_limit = security.RateLimiter(5, 60)
 _verify_limit = security.RateLimiter(10, 300)
+_password_limit = security.RateLimiter(8, 300)
 _PHONE = re.compile(r"^\+[1-9]\d{7,14}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
 
@@ -77,6 +79,14 @@ def _sb(method: str, path: str, *, json_body: Any = None, token: str | None = No
 
 def _translate(msg: str) -> str:
     m = msg.lower()
+    if "invalid login credentials" in m or "invalid_credentials" in m:
+        return "E-mail ou senha incorretos. Se ainda nao criou uma senha, entre com o link por e-mail."
+    if "email not confirmed" in m:
+        return "Confirme seu e-mail primeiro: entre uma vez com o link por e-mail."
+    if "should be different" in m:
+        return "Essa ja e a sua senha. Escolha outra."
+    if "password" in m and ("least" in m or "weak" in m):
+        return "Senha fraca. Use pelo menos 8 caracteres."
     if "expired" in m or "invalid" in m and "otp" in m or "token has expired" in m:
         return "Codigo invalido ou expirado. Peca um novo."
     if "rate limit" in m or "security purposes" in m:
@@ -126,7 +136,15 @@ def email_verified(user: dict[str, Any]) -> bool:
 
 def role_for(user: dict[str, Any]) -> str:
     email = (user.get("email") or "").lower()
-    return "admin" if email and email in config.ADMIN_EMAILS and email_verified(user) else "user"
+    listed = email in config.ADMIN_EMAILS or hashlib.sha256(email.encode()).hexdigest() in config.ADMIN_EMAILS_SHA256
+    return "admin" if email and listed and email_verified(user) else "user"
+
+
+def can_enter(user: dict[str, Any]) -> bool:
+    """No PC qualquer conta entra. Na nuvem, so o dono e os e-mails liberados (o credito gratis e um so)."""
+    if not config.CLOUD or role_for(user) == "admin":
+        return True
+    return (user.get("email") or "").lower() in config.ALLOWED_EMAILS and email_verified(user)
 
 
 # O que cada papel pode usar. "user" = usuario comum; os limites ficam aqui para ajustar depois.
@@ -156,6 +174,8 @@ def _store_session(data: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     user = data.get("user") or {}
     if not user.get("id") or not data.get("access_token"):
         raise AuthError("Resposta de login incompleta")
+    if not can_enter(user):
+        raise AuthError("Esta conta ainda nao tem acesso a nuvem do ClipForge. Peca ao dono para liberar seu e-mail.")
     raw = security.new_token()
     prof = _profile(user)
     tokens = {"access_token": data["access_token"], "refresh_token": data.get("refresh_token"),
@@ -223,7 +243,12 @@ def _set_session_cookie(resp: Response, request: Request, raw: str) -> None:
     loopback = (request.url.hostname or "") in LOOPBACK_HOSTS
     resp.set_cookie(COOKIE, raw, max_age=config.SESSION_DAYS * 86400, httponly=True,
                     samesite="none" if loopback else "lax",
-                    secure=loopback or request.url.scheme == "https", path="/")
+                    secure=loopback or _is_https(request), path="/")
+
+
+def _is_https(request: Request) -> bool:
+    """Atras do proxy da nuvem o motor recebe http, mas o navegador esta em https."""
+    return request.url.scheme == "https" or config.PUBLIC_URL.startswith("https://")
 
 
 def base_url(request: Request) -> str:
@@ -242,7 +267,8 @@ def _safe_next(nxt: str | None) -> str:
 @router.get("/config")
 def auth_config(request: Request) -> JSONResponse:
     user = current_user(request) if config.AUTH_ENABLED else None
-    resp = JSONResponse({"enabled": config.AUTH_ENABLED, "providers": provider_settings(), "user": user})
+    resp = JSONResponse({"enabled": config.AUTH_ENABLED, "providers": provider_settings(), "user": user,
+                         "cloud": config.CLOUD})
     origin = request.headers.get("origin")
     if user and not origin:
         # renova o cookie (e o converte para SameSite=None em sessoes antigas) quando o app abre no PC
@@ -272,7 +298,7 @@ def login(provider: str, request: Request, next: str | None = None) -> Response:
     resp = RedirectResponse(f"{config.SUPABASE_URL}/auth/v1/authorize?{q}", status_code=302)
     payload = json.dumps({"v": verifier, "n": _safe_next(next)})
     resp.set_cookie(PKCE_COOKIE, security.encrypt(payload), max_age=600, httponly=True, samesite="lax",
-                    secure=request.url.scheme == "https", path="/auth")
+                    secure=_is_https(request), path="/auth")
     return resp
 
 
@@ -351,7 +377,7 @@ def send_otp(body: OtpReq, request: Request, next: str | None = None) -> JSONRes
     resp = JSONResponse({"ok": True, "sent_to": value, "link": bool(verifier)})
     if verifier:
         resp.set_cookie(PKCE_COOKIE, security.encrypt(json.dumps({"v": verifier, "n": _safe_next(next)})),
-                        max_age=3600, httponly=True, samesite="lax", secure=request.url.scheme == "https",
+                        max_age=3600, httponly=True, samesite="lax", secure=_is_https(request),
                         path="/auth")
     return resp
 
@@ -376,6 +402,45 @@ def verify_otp(body: VerifyReq, request: Request) -> JSONResponse:
     return resp
 
 
+class PasswordReq(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/password")
+def password_login(body: PasswordReq, request: Request) -> JSONResponse:
+    """Entrar com e-mail e senha: nao depende de esperar e-mail."""
+    _, email = _target(OtpReq(email=body.email))
+    if not _password_limit.allow(email):
+        raise HTTPException(429, "Muitas tentativas. Espere alguns minutos.")
+    try:
+        data = _sb("POST", "/token", params={"grant_type": "password"},
+                   json_body={"email": email, "password": body.password})
+        raw, prof = _store_session(data)
+    except AuthError as e:
+        raise HTTPException(400, str(e)) from e
+    resp = JSONResponse({"ok": True, "user": prof})
+    _set_session_cookie(resp, request, raw)
+    return resp
+
+
+class NewPasswordReq(BaseModel):
+    password: str = Field(min_length=8, max_length=72)
+
+
+@router.put("/password")
+def set_password(body: NewPasswordReq, request: Request) -> dict[str, bool]:
+    """Cria ou troca a senha de quem ja entrou."""
+    if not config.AUTH_ENABLED:
+        raise HTTPException(400, "Login desligado")
+    token = access_token(request)
+    try:
+        _sb("PUT", "/user", token=token, json_body={"password": body.password})
+    except AuthError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
 @router.post("/logout")
 def logout(request: Request) -> JSONResponse:
     row = _session_row(request)
@@ -394,7 +459,7 @@ def logout(request: Request) -> JSONResponse:
 # ------------------------------------------------------------------ middleware
 
 PROTECTED = ("/api/", "/files/", "/accounts/")
-PUBLIC = ("/api/health",)
+PUBLIC = ("/api/health", "/api/ping")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 

@@ -166,7 +166,7 @@ export function DevicePage({ initial = 'clips' }: { initial?: Mode }) {
         {error && <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">{error}</div>}
         <p className="mt-4 flex items-start gap-2 text-xs text-slate-500">
           <Wifi className="mt-0.5 h-4 w-4 shrink-0" />
-          Tudo roda neste aparelho, em qualquer lugar: nada é enviado. Para vídeos longos ou link do YouTube, abra o ClipForge do PC (turbo opcional).
+          Tudo roda neste aparelho, em qualquer lugar: nada é enviado. Para vídeos longos, entre na sua conta e use Cortes.
         </p>
       </Card>
 
@@ -210,6 +210,6 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).p
 function friendly(e: any): string {
   const m = String(e?.message ?? e)
   if (/fetch|network|Failed to load/i.test(m)) return 'Não consegui baixar o modelo de fala. Confira a internet e tente de novo (só precisa na primeira vez).'
-  if (/memory|allocation|RangeError/i.test(m)) return 'O vídeo é grande demais para este aparelho. Tente um trecho menor ou use o PC.'
+  if (/memory|allocation|RangeError/i.test(m)) return 'O vídeo é grande demais para este aparelho. Tente um trecho menor ou entre na sua conta e use Cortes.'
   return m
 }

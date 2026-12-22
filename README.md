@@ -58,7 +58,7 @@ Efeitos sonoros: 15 sons próprios são gerados na 1ª execução em `assets/sfx
 5. **TikTok**: app no TikTok for Developers com Login Kit + Content Posting API, redirect `http://127.0.0.1:8000/accounts/callback/tiktok`. Sem a auditoria do TikTok, os posts saem como "Somente eu" (ou vão para a caixa de entrada do app como rascunho).
 6. Reinicie o `iniciar.bat`. Em YouTube > Canal e em Redes Sociais, clique em **Vincular** e aceite na tela do Google/Meta/TikTok.
 
-Com o login ligado, a sessão protegida mora no motor local. No site da Vercel, clique em **Entrar pelo motor do PC**, entre na aba que abrir e volte: o site entra sozinho e passa a usar o motor já logado (cookie `SameSite=None` só em 127.0.0.1). Firefox, Safari, Brave e janela anônima bloqueiam esse cookie; nesses casos use `http://127.0.0.1:8000` direto.
+No site da Vercel o login é na nuvem, com senha ou link por e-mail. O app instalado no PC abre o mesmo site com `?pc=1` e usa o motor local; nesse modo a sessão fica no PC.
 
 ### Imagens, motions e efeitos sonoros pela fala (v0.6)
 
@@ -99,7 +99,7 @@ Motores (todos gratuitos):
 
 Segurança e privacidade da voz clonada:
 
-- A amostra fica só no PC (`data/voices/<usuário>`), nunca sai por `/files` nem vai para a nuvem, e cada usuário só vê as próprias vozes.
+- A amostra fica onde o motor roda (`data/voices/<usuário>`: no seu PC ou no seu volume da Modal), nunca sai por `/files`, e cada usuário só vê as próprias vozes.
 - A confirmação (tipo, nome do dono da voz, texto declarado, data/hora, IP, impressão digital SHA-256 da amostra) fica no `meta.json` da voz e num livro de registro que só cresce (`data/voices/consentimentos.jsonl`). Apagar a voz apaga a amostra, mas não o registro.
 - Todo áudio gerado (e o vídeo, quando aplicado) leva nos metadados `comment=Voz sintética gerada por IA (ClipForge)`, `synthetic_voice=true` e `ai_generated=true`; a voz clonada também recebe a marca-d'água inaudível Perth do Chatterbox.
 
@@ -145,22 +145,23 @@ O celular envia o vídeo, escolhe as opções e baixa os cortes; o processamento
 Só aparelhos com o código entram (fica salvo em `data\codigo_celular.txt`; apague o arquivo para gerar outro).
 O site da Vercel no celular não consegue falar com o motor do PC, então use o link do QR code.
 
-## Versão online (Vercel + Supabase)
+## Versão online (tudo pelo link da Vercel)
 
-A interface também pode ser publicada na Vercel e usar o Supabase para login e histórico. O processamento continua no seu PC: a Vercel não roda FFmpeg nem Whisper (limites de tempo e tamanho das funções), então o site publicado conversa com o motor local em `http://127.0.0.1:8000`.
+Abra **https://clip-forge-rose.vercel.app** em qualquer aparelho. O PC não precisa estar ligado.
 
 | Onde | O que roda |
 | --- | --- |
-| Vercel | Interface React (pasta `frontend`) |
-| Supabase | Login (Google, Apple, telefone, e-mail), tabelas `renders` e `profiles` (RLS) e bucket privado `renders` |
-| Seu PC | FastAPI + FFmpeg + faster-whisper + OpenCV (`scripts\iniciar.bat`) |
+| Vercel | A interface. Repassa `/api`, `/auth`, `/accounts` e `/files` para a nuvem (`vercel.json`) |
+| Modal | O motor completo: FFmpeg, Whisper, vozes, clonagem e Remotion (`Dockerfile` e `cloud/modal_app.py`) |
+| Supabase | Contas e histórico |
 
-Configuração:
-
-1. **Supabase:** rode os arquivos de `supabase/migrations/` (em ordem) no SQL Editor.
-2. **Vercel:** importe o repositório e crie a variável `VITE_ENGINE_URL=http://127.0.0.1:8000`. Login e nuvem não usam variáveis da Vercel: ficam no `.env` do PC (veja acima).
-
-Endereço fixo: **https://clip-forge-rose.vercel.app** (cada merge no `main` publica sozinho nesse mesmo endereço). O motor aceita chamadas só desse site e dos previews do time `marcelo-0a91` ( ajuste com `CLIPFORGE_ALLOWED_ORIGINS` / `CLIPFORGE_ALLOWED_ORIGIN_REGEX`). No Chrome, na primeira vez, o site pede permissão para acessar a rede local: clique em Permitir.
+- **Custo:** a Modal dá US$ 30 de crédito por mês. O motor desliga depois de 5 minutos parado e liga sozinho no próximo acesso (até um minuto). Deixe o *Workspace budget* em US$ 30 para nunca ser cobrado.
+- **Quem entra:** só a conta do dono (`CLIPFORGE_ADMIN_EMAILS_SHA256`) e os e-mails de `CLIPFORGE_ALLOWED_EMAILS`, em `cloud/modal_app.py`. Os outros visitantes usam o editor do navegador, sem conta.
+- **Publicar:** o GitHub Actions (`.github/workflows/nuvem.yml`) publica a cada merge no `main`. Precisa dos segredos `MODAL_TOKEN_ID` e `MODAL_TOKEN_SECRET`.
+- **Endereço do motor:** `https://<workspace>--clipforge.modal.run`. Se o workspace da Modal não for `moscaomemotv`, troque nos dois `vercel.json`.
+- **Supabase:** adicione `https://clip-forge-rose.vercel.app/**` em *Authentication > URL Configuration > Redirect URLs*.
+- **Link do YouTube:** o YouTube costuma bloquear downloads feitos por servidores. Quando isso acontecer, envie o arquivo do vídeo.
+- **Outro servidor:** o mesmo `Dockerfile` roda em qualquer máquina com Docker. As variáveis obrigatórias são as de `cloud/modal_app.py`.
 
 ## Desempenho em PC com GPU AMD
 

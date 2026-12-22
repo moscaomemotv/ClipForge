@@ -44,7 +44,7 @@ const total = composition.durationInFrames
 let lastPct = -1
 await renderFrames({
   composition, serveUrl, inputProps: props, outputDir: outDir, imageFormat: 'png', browserExecutable,
-  concurrency: Math.max(1, Math.floor(os.cpus().length / 2)),
+  concurrency: Math.max(1, Math.floor((Number(process.env.CLIPFORGE_CPUS) || os.cpus().length) / 2)),
   imageSequencePattern: 'f_[frame].[ext]',
   onStart: () => log(`frames: ${total}`),
   onFrameUpdate: (done) => {
