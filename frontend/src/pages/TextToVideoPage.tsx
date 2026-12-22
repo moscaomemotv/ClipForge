@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, AudioLines, ClipboardCheck, Download, Film, ImageIcon, Images, Lightbulb, Loader2, Mic, Plus,
+import { ArrowDown, ArrowUp, AudioLines, ClipboardCheck, Download, Film, ImageIcon, Images, Lightbulb, Loader2, Plus,
   RefreshCw, Rocket, Save, Search, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react'
 import { api, fmtTime, uploadTo, type Platform, type T2VCandidate, type T2VOptions, type T2VProject, type T2VScene } from '../lib/api'
 import { useJob } from '../lib/useJob'
 import { Card, DownloadLink, ErrorNote, Field, JobBar, Range, Toggle } from '../components/ui'
 import { QualityReview } from '../components/QualityReview'
 import { CopyBtn, PublishPanel } from '../components/Social'
+import { Advanced, Choice } from '../components/Choice'
 
 const LAST = 'clipforge.t2v.last'
 const TYPE_COLOR: Record<string, string> = {
@@ -14,8 +15,8 @@ const TYPE_COLOR: Record<string, string> = {
 }
 const INTENSITY: Record<string, string> = { sutil: 'Sutil', equilibrada: 'Equilibrada', dinamica: 'Dinâmica' }
 const PROVIDERS: Record<string, string> = {
-  auto: 'Automático (pasta local → Pexels → Pixabay → Openverse → ícone)', local: 'Só pasta local', pexels: 'Pexels',
-  pixabay: 'Pixabay', openverse: 'Openverse (sem chave)', icon: 'Ícones do tema (offline)', ai: 'IA de imagem (conector)',
+  auto: 'Fotos grátis da internet', local: 'Só as minhas imagens (assets/broll)', pexels: 'Pexels',
+  pixabay: 'Pixabay', openverse: 'Openverse (sem chave)', icon: 'Só cartões com a palavra', ai: 'Figuras desenhadas por IA',
 }
 
 /** Texto para Video: roteiro -> narracao (edge-tts com tempo por palavra) -> storyboard editavel -> video pronto. */
@@ -23,20 +24,25 @@ export function TextToVideoPage({ platforms }: { platforms: Platform[] }) {
   const [opts, setOpts] = useState<T2VOptions | null>(null)
   const [error, setError] = useState<string | null>(null)
   // entrada
-  const [kind, setKind] = useState<'script' | 'idea'>('script')
+  const [source, setSource] = useState<'idea' | 'script' | 'audio'>('idea')
+  const [idea, setIdea] = useState('')
+  const [tone, setTone] = useState('dark')
+  const [style, setStyle] = useState('')          // vazio = o estilo do tipo de video
+  const [mood, setMood] = useState('')            // vazio = a trilha do tipo de video
+  const [seconds, setSeconds] = useState(60)
+  const [scriptNote, setScriptNote] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [title, setTitle] = useState('')
   const [format, setFormat] = useState<'9:16' | '16:9'>('9:16')
   const [template, setTemplate] = useState<string | null>('dark-grid-neon')
   const [intensity, setIntensity] = useState('equilibrada')
-  const [narr, setNarr] = useState<'tts' | 'upload'>('tts')
   const [voice, setVoice] = useState('edge:pt-BR-FranciscaNeural')
   const [rate, setRate] = useState(0)
   const [pitch, setPitch] = useState(0)
   const [audio, setAudio] = useState<{ audio_id: string; seconds: number; name: string } | null>(null)
   const [uploading, setUploading] = useState(false)
   const [provider, setProvider] = useState('auto')
-  const [music, setMusic] = useState<{ enabled: boolean; file: string; volume: number }>({ enabled: true, file: '', volume: 0.12 })
+  const [music, setMusic] = useState<{ enabled: boolean; file: string; volume: number }>({ enabled: true, file: '', volume: 0.2 })
   const [sfxOn, setSfxOn] = useState(true)
   // projeto / storyboard
   const [project, setProject] = useState<T2VProject | null>(null)
@@ -48,26 +54,53 @@ export function TextToVideoPage({ platforms }: { platforms: Platform[] }) {
   const [thumbSel, setThumbSel] = useState(0)
 
   const load = (p: T2VProject) => { setProject(p); setScenes(p.scenes); setDirty(false); localStorage.setItem(LAST, p.id) }
-  const plan = useJob((j) => { load(j.result.project); if (j.result.notes?.length) setError(null) })
+  const plan = useJob((j) => {
+    load(j.result.project)
+    if (j.result.video) { setThumbSel(0); render.setJob(j) }      // "Criar video" ja traz o video pronto
+    refreshOptions()
+  })
+  const script = useJob((j) => {
+    setText(j.result.text); if (j.result.title) setTitle(j.result.title)
+    setScriptNote(j.result.note); setSource('script'); refreshOptions()
+  })
+  const refreshOptions = () => {
+    api.t2vOptions().then(setOpts).catch(() => {})
+    api.t2vProjects().then(setRecent).catch(() => {})
+  }
   const narrate = useJob((j) => load(j.result.project))
   const render = useJob(() => { setThumbSel(0); api.t2vProjects().then(setRecent).catch(() => {}) })
-  const busy = plan.running || narrate.running || render.running
+  const busy = script.running || plan.running || narrate.running || render.running
   const result = render.job?.status === 'done' ? render.job.result : null
 
   useEffect(() => {
-    api.t2vOptions().then((o) => { setOpts(o); if (o.default_voice) setVoice(o.default_voice) }).catch((e) => setError(e.message))
+    api.t2vOptions().then((o) => { setOpts(o); if (o.default_voice) setVoice(o.default_voice); if (o.ai.enabled) setProvider('ai') }).catch((e) => setError(e.message))
     api.t2vProjects().then(setRecent).catch(() => {})
     const last = localStorage.getItem(LAST)
     if (last) api.t2vProject(last).then(load).catch(() => localStorage.removeItem(LAST))
   }, [])
 
-  async function start() {
+  const ready = source === 'audio' ? !!audio : source === 'idea' ? idea.trim().split(/\s+/).length >= 2 : text.trim().split(/\s+/).length >= 3
+  // o que a IA local ainda precisa baixar, ou por que ela nao roda aqui
+  const lai = opts?.local_ai
+  const drawing = provider === 'ai' && opts?.ai.kind === 'local'
+  const need = lai ? ([...(source === 'idea' || drawing ? ['text'] : []), ...(drawing ? ['image'] : [])] as ('text' | 'image')[]) : []
+  const gb = lai ? need.filter((k) => !lai[k].installed && !lai[k].problem).reduce((x, k) => x + lai[k].size_gb, 0) : 0
+  const why = lai && ((source === 'idea' ? lai.text.problem : null) ?? (opts?.ai.enabled ? null : lai.image.problem))
+  const aiNote = why ? `${why}${source === 'idea' && lai?.text.problem ? ' O roteiro sai de um modelo pronto. Melhor colar um texto seu.' : ''}`
+    : gb > 0 ? `Na primeira vez, o app baixa a IA para este computador (${gb.toFixed(0)} GB, grátis). Se parar no meio, continua de onde estava.` : null
+
+  async function writeScript() {
     setError(null)
+    try { script.setJob(await api.t2vScript({ text: idea, tone, seconds })) } catch (e: any) { setError(e.message) }
+  }
+  async function start(auto: boolean) {
+    setError(null); render.setJob(null); script.setJob(null)
     try {
       plan.setJob(await api.t2vPlan({
-        text, input_kind: kind, title, format, template, intensity,
-        voice: { ref: voice, rate, pitch }, audio_id: narr === 'upload' ? audio?.audio_id : null,
-        images: { provider }, music: { ...music, file: music.file || null }, sfx: { enabled: sfxOn },
+        text: source === 'idea' ? idea : source === 'script' ? text : '', input_kind: source === 'idea' ? 'idea' : 'script',
+        title, format, template, intensity, tone, seconds, auto,
+        voice: { ref: voice, rate, pitch }, audio_id: source === 'audio' ? audio?.audio_id : null,
+        images: { provider, style: style || null }, music: { ...music, file: music.file || null, mood: mood || null }, sfx: { enabled: sfxOn },
       }))
     } catch (e: any) { setError(e.message) }
   }
@@ -105,147 +138,130 @@ export function TextToVideoPage({ platforms }: { platforms: Platform[] }) {
   const nets = (project?.format ?? format) === '16:9' ? ['youtube', 'facebook'] : ['instagram', 'tiktok', 'youtube', 'facebook', 'kwai']
 
   return (
-    <div className="grid gap-5">
-      {/* 1. roteiro */}
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
-        <Card title="Roteiro" icon={<Film className="h-5 w-5" />}
-          right={<div className="flex rounded-lg bg-slate-900/60 p-1 text-xs">
-            {(['script', 'idea'] as const).map((k) => (
-              <button key={k} onClick={() => setKind(k)} className={`rounded-md px-3 py-1.5 font-semibold ${kind === k ? 'bg-cyan-400/20 text-cyan-100' : 'text-slate-400'}`}>
-                {k === 'script' ? 'Roteiro completo' : 'Ideia curta'}
-              </button>))}
-          </div>}>
-          <div className="grid gap-3">
-            <Field label="Título do vídeo (opcional)"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: 3 erros que travam seus vídeos" /></Field>
-            {narr === 'tts' && (
-              <Field label={kind === 'script' ? 'Cole o roteiro (cada linha vira uma frase)' : 'Descreva a ideia em uma ou duas frases'}
-                hint={kind === 'idea' ? 'O app monta um roteiro-base para você ajustar no storyboard.'
-                  : 'Use "Primeiro / Segundo", "antes / depois", "não faça" e números: o diretor transforma isso em lista, comparação, risco e destaque.'}>
-                <textarea className="field min-h-48 font-mono text-sm" value={text} onChange={(e) => setText(e.target.value)} maxLength={12000}
-                  placeholder={kind === 'script' ? 'Você está perdendo dinheiro com vídeos longos demais.\nPrimeiro: corte os silêncios do começo.\n...' : 'Como editar vídeos curtos que prendem a atenção'} />
-              </Field>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Formato">
-                <div className="grid grid-cols-2 gap-2">
-                  {(['9:16', '16:9'] as const).map((f) => (
-                    <button key={f} onClick={() => setFormat(f)} className={`rounded-xl border px-3 py-2 text-sm ${format === f ? 'border-cyan-400/70 bg-cyan-400/10 text-cyan-100' : 'border-slate-700/60 text-slate-300'}`}>
-                      <b>{f}</b><span className="block text-[11px] text-slate-400">{f === '9:16' ? 'Reels, TikTok, Shorts' : 'YouTube'}</span>
-                    </button>))}
-                </div>
-              </Field>
-              <Field label="Intensidade da edição automática">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(opts?.intensities ?? Object.keys(INTENSITY)).map((k) => (
-                    <button key={k} onClick={() => setIntensity(k)} className={`rounded-xl border px-2 py-2 text-xs font-semibold ${intensity === k ? 'border-fuchsia-400/70 bg-fuchsia-500/10 text-fuchsia-100' : 'border-slate-700/60 text-slate-300'}`}>{INTENSITY[k] ?? k}</button>))}
-                </div>
-              </Field>
-            </div>
+    <div className="grid grid-cols-1 gap-5">
+      {/* 1. texto e escolhas */}
+      <Card>
+        <div className="grid grid-cols-1 gap-5">
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Choice on={source === 'idea'} onClick={() => { setSource('idea'); if (scriptNote) { setTitle(''); setScriptNote(null) } }} title="Só tenho a ideia" desc="A IA escreve o roteiro" icon={<Lightbulb className="h-4 w-4" />} />
+            <Choice on={source === 'script'} onClick={() => setSource('script')} title="Já tenho o texto" desc="Cole do ChatGPT como veio, o app limpa" icon={<Film className="h-4 w-4" />} />
+            <Choice on={source === 'audio'} onClick={() => setSource('audio')} title="Tenho a narração" desc="O vídeo segue o seu áudio" icon={<Upload className="h-4 w-4" />} />
           </div>
-        </Card>
 
-        <Card title="Narração" icon={<Mic className="h-5 w-5" />}>
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <button onClick={() => setNarr('tts')} className={`rounded-xl border px-3 py-2 text-sm ${narr === 'tts' ? 'border-cyan-400/70 bg-cyan-400/10 text-cyan-100' : 'border-slate-700/60 text-slate-300'}`}><AudioLines className="mr-1 inline h-4 w-4" />Voz de IA</button>
-            <button onClick={() => setNarr('upload')} className={`rounded-xl border px-3 py-2 text-sm ${narr === 'upload' ? 'border-cyan-400/70 bg-cyan-400/10 text-cyan-100' : 'border-slate-700/60 text-slate-300'}`}><Upload className="mr-1 inline h-4 w-4" />Meu áudio</button>
-          </div>
-          {narr === 'tts' ? (
-            <div className="grid gap-3">
-              <Field label="Voz" hint="Vozes Edge (online, grátis) dão o tempo exato de cada palavra. Piper e a sua voz clonada funcionam offline.">
-                <select className="field" value={voice} onChange={(e) => setVoice(e.target.value)}>
-                  {opts && Object.entries(opts.voices).sort(([a], [b]) => (b.startsWith('edge:') ? 1 : 0) - (a.startsWith('edge:') ? 1 : 0))
-                    .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
-              </Field>
-              <Range label="Velocidade" value={rate} min={-50} max={50} onChange={setRate} unit="%" />
-              <Range label="Tom" value={pitch} min={-6} max={6} step={0.5} onChange={setPitch} unit=" st" />
-            </div>
+          {source !== 'audio' ? (
+            <Field label={source === 'idea' ? 'Sobre o que é o vídeo' : 'Texto do vídeo'}>
+              <textarea className={`field text-sm ${source === 'idea' ? 'min-h-20' : 'min-h-48'}`} value={source === 'idea' ? idea : text} maxLength={source === 'idea' ? 2000 : 12000}
+                onChange={(e) => (source === 'idea' ? setIdea : setText)(e.target.value)}
+                placeholder={source === 'idea' ? 'Ex.: o navio fantasma Mary Celeste e o que pode ter acontecido com a tripulação' : 'Cole o roteiro inteiro. Títulos, "Cena 1", "Narrador:", tabelas e emojis não são narrados.'} />
+            </Field>
           ) : (
-            <div className="grid gap-2">
-              <label className="btn btn-ghost cursor-pointer justify-center">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="btn btn-ghost cursor-pointer">
                 {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                 {audio ? 'Trocar áudio' : 'Enviar narração (MP3, WAV, M4A...)'}
                 <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.opus" hidden onChange={(e) => e.target.files?.[0] && sendAudio(e.target.files[0])} />
               </label>
               {audio && <p className="text-sm text-emerald-300">{audio.name} · {fmtTime(audio.seconds)}</p>}
-              <p className="text-xs text-slate-500">O Whisper transcreve o seu áudio (tempo por palavra) e o app divide em cenas pela fala.</p>
             </div>
           )}
-          <div className="mt-4 grid gap-3">
-            <Field label="Imagens das cenas">
-              <select className="field" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                {Object.entries(PROVIDERS).filter(([k]) => k !== 'ai' || opts?.ai.enabled).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </Field>
-            {opts && <p className="text-[11px] text-slate-500">
-              Pasta local: {opts.images.local} arquivos · Pexels {opts.images.pexels ? 'ligado' : 'sem chave'} · Pixabay {opts.images.pixabay ? 'ligado' : 'sem chave'} · IA {opts.ai.enabled ? `ligada (${opts.ai.kind})` : 'desligada'}
-            </p>}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Field label="Trilha de fundo (auto-ducking)">
-                <select className="field" value={music.enabled ? music.file : '__off'} onChange={(e) => setMusic({ ...music, enabled: e.target.value !== '__off', file: e.target.value === '__off' ? '' : e.target.value })}>
-                  <option value="">Automática (assets/music)</option>
-                  {opts?.music.map((m) => <option key={m} value={m}>{m}</option>)}
-                  <option value="__off">Sem trilha</option>
-                </select>
-              </Field>
-              <div className="pt-5"><Toggle label="Efeitos sonoros (whoosh, pop...)" checked={sfxOn} onChange={setSfxOn} /></div>
+          {scriptNote && source === 'script' && <p className="text-xs text-amber-200">{scriptNote}</p>}
+
+          <div>
+            <p className="label mb-2">Tipo de vídeo</p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(opts?.tones ?? {}).map(([k, t]) => (
+                <button key={k} type="button" aria-pressed={tone === k} onClick={() => { setTone(k); setStyle(''); setMood('') }}
+                  className={`rounded-full border px-4 py-2 text-sm font-semibold ${tone === k ? 'border-cyan-400/70 bg-cyan-400/10 text-cyan-100' : 'border-slate-700/60 text-slate-300 hover:border-slate-500'}`}>{t.label}</button>))}
             </div>
           </div>
-        </Card>
-      </div>
 
-      <Card title="Template (tema visual)" icon={<Sparkles className="h-5 w-5" />}
-        right={<span className="text-xs text-slate-400">cores, fontes, fundo, legenda e efeitos</span>}>
-        <div className="grid max-h-72 grid-cols-2 gap-2 overflow-auto pr-1 sm:grid-cols-3 lg:grid-cols-5">
-          <ThemeCard active={template === null} onClick={() => setTemplate(null)} name="Padrão ClipForge" niche="Neutro" accent="#22D3EE" />
-          {opts?.templates.map((t) => <ThemeCard key={t.id} active={template === t.id} onClick={() => setTemplate(t.id)} name={t.name} niche={t.niche} accent={t.accent} grid={t.dark_grid} font={t.font} />)}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Formato">
+              <select className="field" value={format} onChange={(e) => setFormat(e.target.value as '9:16' | '16:9')}>
+                <option value="9:16">Vertical (Reels, TikTok, Shorts)</option><option value="16:9">Horizontal (YouTube)</option>
+              </select>
+            </Field>
+            {source === 'idea' && (
+              <Field label="Duração">
+                <select className="field" value={seconds} onChange={(e) => setSeconds(+e.target.value)}>
+                  {Object.entries(opts?.lengths ?? { 60: '1 minuto' }).map(([k, v]) => <option key={k} value={k}>cerca de {v}</option>)}
+                </select>
+              </Field>
+            )}
+            {source !== 'audio' && (
+              <Field label="Voz">
+                <select className="field" value={voice} onChange={(e) => setVoice(e.target.value)}>
+                  {opts && Object.entries(opts.voices).sort(([x], [y]) => (y.startsWith('edge:') ? 1 : 0) - (x.startsWith('edge:') ? 1 : 0))
+                    .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label="Figuras">
+              <select className="field" value={provider} onChange={(e) => setProvider(e.target.value)}>
+                {['ai', 'auto', 'local', 'pexels', 'pixabay', 'icon'].filter((k) => (k !== 'ai' || opts?.ai.enabled) && (k !== 'pexels' || opts?.images.pexels) && (k !== 'pixabay' || opts?.images.pixabay))
+                  .map((k) => <option key={k} value={k}>{PROVIDERS[k]}</option>)}
+              </select>
+            </Field>
+            {provider === 'ai' && (
+              <Field label="Estilo das figuras">
+                <select className="field" value={style || opts?.tones[tone]?.style || ''} onChange={(e) => setStyle(e.target.value)}>
+                  {Object.entries(opts?.styles ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Field>
+            )}
+          </div>
+          {aiNote && <p className="text-xs text-amber-200">{aiNote}</p>}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary !px-6 !py-3" disabled={busy || !ready} onClick={() => start(true)}><Wand2 className="h-5 w-5" />Criar vídeo</button>
+            {source === 'idea' && <button className="btn btn-ghost !py-3" disabled={busy || !ready} onClick={writeScript}><Lightbulb className="h-4 w-4" />Só escrever o roteiro</button>}
+            <button className="btn btn-ghost !py-3" disabled={busy || !ready} onClick={() => start(false)}><Images className="h-4 w-4" />Ver as cenas antes</button>
+            {recent.length > 0 && (
+              <select className="field !w-auto max-w-full" aria-label="Abrir projeto recente" value="" onChange={(e) => e.target.value && api.t2vProject(e.target.value).then(load).catch((er) => setError(er.message))}>
+                <option value="">Abrir projeto recente...</option>
+                {recent.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.format} · {r.scenes} cenas</option>)}
+              </select>
+            )}
+          </div>
+          {provider === 'ai' && opts?.ai.kind === 'local' && <p className="text-[11px] text-slate-500">Figuras: Powered by Stability AI. Uso comercial grátis para quem fatura até US$ 1 milhão por ano.</p>}
         </div>
+        <ErrorNote error={error} />
+        <JobBar job={script.running || script.job?.status === 'error' ? script.job : plan.job} />
       </Card>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button className="btn btn-primary !px-6 !py-3" disabled={busy || (narr === 'upload' ? !audio : text.trim().split(/\s+/).length < 3)} onClick={start}>
-          {kind === 'idea' && narr === 'tts' ? <Lightbulb className="h-5 w-5" /> : <Wand2 className="h-5 w-5" />}Gerar narração e storyboard
-        </button>
-        {recent.length > 0 && (
-          <select className="field !w-auto" value="" onChange={(e) => e.target.value && api.t2vProject(e.target.value).then(load).catch((er) => setError(er.message))}>
-            <option value="">Abrir projeto recente...</option>
-            {recent.map((r) => <option key={r.id} value={r.id}>{r.title} · {r.format} · {r.scenes} cenas</option>)}
-          </select>
-        )}
-      </div>
-      <ErrorNote error={error} />
-      <JobBar job={plan.job} />
-
-      {/* 2. storyboard */}
-      {project && (
-        <Card title={`Storyboard · ${scenes.length} cenas · ~${fmtTime(total)}`} icon={<Images className="h-5 w-5" />}
-          right={<div className="flex flex-wrap gap-2">
-            {project.mode === 'tts' && <button className="btn btn-ghost" disabled={busy} onClick={redoNarration} title="Gera de novo só as cenas cujo texto mudou"><RefreshCw className="h-4 w-4" />Refazer narração</button>}
-            <button className="btn btn-ghost" disabled={busy || !dirty} onClick={() => save()}><Save className="h-4 w-4" />Salvar</button>
-            <button className="btn btn-primary" disabled={busy} onClick={doRender}><Rocket className="h-4 w-4" />Gerar vídeo</button>
-          </div>}>
-          <div className="mb-3 flex flex-wrap gap-2 text-xs text-slate-300">
-            <Chip>{project.format}</Chip><Chip>tema: {project.theme?.name ?? 'Padrão'}</Chip><Chip>intensidade: {INTENSITY[project.intensity] ?? project.intensity}</Chip>
-            <Chip>{project.mode === 'upload' ? 'áudio próprio' : `voz: ${opts?.voices[project.voice.ref] ?? project.voice.ref}`}</Chip>
-            {project.planner && <Chip>cenas por: {project.planner === 'diretor' ? 'Diretor de Edição' : 'regras locais'}</Chip>}
-            {stale && <span className="rounded-full bg-amber-400/15 px-2.5 py-1 text-amber-200">Texto mudou: a narração dessas cenas é refeita ao gerar o vídeo</span>}
+      <Advanced title="Título, trilha, efeitos e tema visual">
+        <Card>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Título (vazio = o app escolhe)"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: 3 mistérios do oceano" /></Field>
+            <Field label="Trilha de fundo">
+              <select className="field" value={!music.enabled ? '__off' : music.file ? `f:${music.file}` : `m:${mood || opts?.tones[tone]?.music || 'calmo'}`}
+                onChange={(e) => { const v = e.target.value; setMood(v.startsWith('m:') ? v.slice(2) : ''); setMusic({ ...music, enabled: v !== '__off', file: v.startsWith('f:') ? v.slice(2) : '' }) }}>
+                {Object.entries(opts?.moods ?? {}).map(([k, v]) => <option key={k} value={`m:${k}`}>{v}</option>)}
+                {opts?.music.map((m) => <option key={m} value={`f:${m}`}>{m}</option>)}
+                <option value="__off">Sem trilha</option>
+              </select>
+            </Field>
+            <Range label="Volume da trilha" value={music.volume} min={0.05} max={0.5} step={0.01} onChange={(v) => setMusic({ ...music, volume: v })} />
+            <Field label="Movimento da edição">
+              <select className="field" value={intensity} onChange={(e) => setIntensity(e.target.value)}>
+                {(opts?.intensities ?? Object.keys(INTENSITY)).map((k) => <option key={k} value={k}>{INTENSITY[k] ?? k}</option>)}
+              </select>
+            </Field>
+            <Range label="Velocidade da voz" value={rate} min={-50} max={50} onChange={setRate} unit="%" />
+            <Range label="Tom da voz" value={pitch} min={-6} max={6} step={0.5} onChange={setPitch} unit=" st" />
+            <Toggle label="Efeitos sonoros" checked={sfxOn} onChange={setSfxOn} />
           </div>
-          {project.notes?.map((n) => <p key={n} className="mb-2 text-xs text-amber-200">{n}</p>)}
-          <style>{KB_CSS}</style>
-          <div className={`grid gap-3 ${project.format === '16:9' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5'}`}>
-            {scenes.map((s, i) => (
-              <SceneCard key={s.id || `novo${i}`} s={s} i={i} n={scenes.length} format={project.format} opts={opts} disabled={busy}
-                onEdit={(patch) => edit(s.id, patch)} onMove={(d) => move(i, d)} onAdd={() => addAfter(i)}
-                onRemove={() => { setScenes((ss) => ss.filter((_, k) => k !== i)); setDirty(true) }}
-                onPick={async () => { if (dirty || !s.id) { const p = await save(); if (!p) return; setPicker(p.scenes[i]) } else setPicker(s) }} />
-            ))}
-          </div>
-          <JobBar job={narrate.job} />
         </Card>
-      )}
-      <JobBar job={render.job} />
+        <Card title="Tema visual" icon={<Sparkles className="h-5 w-5" />} right={<span className="text-xs text-slate-400">cores, fontes e legenda</span>}>
+          <div className="grid max-h-72 grid-cols-2 gap-2 overflow-auto pr-1 sm:grid-cols-3 lg:grid-cols-5">
+            <ThemeCard active={template === null} onClick={() => setTemplate(null)} name="Padrão ClipForge" niche="Neutro" accent="#22D3EE" />
+            {opts?.templates.map((t) => <ThemeCard key={t.id} active={template === t.id} onClick={() => setTemplate(t.id)} name={t.name} niche={t.niche} accent={t.accent} grid={t.dark_grid} font={t.font} />)}
+          </div>
+        </Card>
+      </Advanced>
 
-      {/* 3. resultado */}
+      <JobBar job={render.running || render.job?.status === 'error' ? render.job : null} />
+      {/* 2. resultado */}
       {result && (
         <div className="grid gap-5 xl:grid-cols-[1fr_1fr]">
           <Card title="Vídeo pronto" icon={<Sparkles className="h-5 w-5" />}
@@ -277,8 +293,35 @@ export function TextToVideoPage({ platforms }: { platforms: Platform[] }) {
           </Card>
         </div>
       )}
+      {/* 3. cenas, para ajustar */}
+      {project && (
+        <Card title={`Ajustar cenas · ${scenes.length} cenas · ~${fmtTime(total)}`} icon={<Images className="h-5 w-5" />}
+          right={<div className="flex flex-wrap gap-2">
+            {project.mode === 'tts' && <button className="btn btn-ghost" disabled={busy} onClick={redoNarration} title="Gera de novo só as cenas cujo texto mudou"><RefreshCw className="h-4 w-4" />Refazer narração</button>}
+            <button className="btn btn-ghost" disabled={busy || !dirty} onClick={() => save()}><Save className="h-4 w-4" />Salvar</button>
+            <button className="btn btn-primary" disabled={busy} onClick={doRender}><Rocket className="h-4 w-4" />Gerar vídeo</button>
+          </div>}>
+          <div className="mb-3 flex flex-wrap gap-2 text-xs text-slate-300">
+            <Chip>{project.format}</Chip><Chip>tema: {project.theme?.name ?? 'Padrão'}</Chip><Chip>intensidade: {INTENSITY[project.intensity] ?? project.intensity}</Chip>
+            <Chip>{project.mode === 'upload' ? 'áudio próprio' : `voz: ${opts?.voices[project.voice.ref] ?? project.voice.ref}`}</Chip>
+            {project.planner && <Chip>cenas por: {project.planner === 'diretor' ? 'Diretor de Edição' : 'regras locais'}</Chip>}
+            {stale && <span className="rounded-full bg-amber-400/15 px-2.5 py-1 text-amber-200">Texto mudou: a narração dessas cenas é refeita ao gerar o vídeo</span>}
+          </div>
+          {project.notes?.map((n) => <p key={n} className="mb-2 text-xs text-amber-200">{n}</p>)}
+          <style>{KB_CSS}</style>
+          <div className={`grid gap-3 ${project.format === '16:9' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5'}`}>
+            {scenes.map((s, i) => (
+              <SceneCard key={s.id || `novo${i}`} s={s} i={i} n={scenes.length} format={project.format} opts={opts} disabled={busy}
+                onEdit={(patch) => edit(s.id, patch)} onMove={(d) => move(i, d)} onAdd={() => addAfter(i)}
+                onRemove={() => { setScenes((ss) => ss.filter((_, k) => k !== i)); setDirty(true) }}
+                onPick={async () => { if (dirty || !s.id) { const p = await save(); if (!p) return; setPicker(p.scenes[i]) } else setPicker(s) }} />
+            ))}
+          </div>
+          <JobBar job={narrate.job} />
+        </Card>
+      )}
       {review && result && <QualityReview video={result.video} mediaId="" start={0} end={0} onClose={() => setReview(false)} />}
-      {picker && project && <ImagePicker project={project} scene={picker} aiOn={!!opts?.ai.enabled} onClose={() => setPicker(null)} onDone={(p) => { load(p); setPicker(null) }} />}
+      {picker && project && <ImagePicker project={project} scene={picker} aiOn={!!opts?.ai.enabled} localAi={opts?.ai.kind === 'local'} onClose={() => setPicker(null)} onDone={(p) => { load(p); setPicker(null) }} />}
     </div>
   )
 }
@@ -357,15 +400,21 @@ function SceneCard({ s, i, n, format, opts, disabled, onEdit, onMove, onAdd, onR
   )
 }
 
-function ImagePicker({ project, scene, aiOn, onClose, onDone }: {
-  project: T2VProject; scene: T2VScene; aiOn: boolean; onClose: () => void; onDone: (p: T2VProject) => void
+function ImagePicker({ project, scene, aiOn, localAi, onClose, onDone }: {
+  project: T2VProject; scene: T2VScene; aiOn: boolean; localAi: boolean; onClose: () => void; onDone: (p: T2VProject) => void
 }) {
   const [q, setQ] = useState(scene.query || scene.keyword || '')
   const [prov, setProv] = useState('auto')
   const [res, setRes] = useState<T2VCandidate[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [prompt, setPrompt] = useState('')
+  const [prompt, setPrompt] = useState(scene.prompt ?? '')
+  const draw = useJob((j) => onDone(j.result.project))
+  async function drawAi() {
+    if (!localAi) return pick({ provider: 'ai', prompt: prompt || undefined })
+    setErr(null)
+    try { draw.setJob(await api.t2vDraw(project.id, scene.id, prompt || undefined)) } catch (e: any) { setErr(e.message) }
+  }
   async function search() {
     setBusy(true); setErr(null)
     try { const r = await api.t2vSearch(q, prov, project.format, scene.query_en ?? ''); setRes(r.results); if (!r.results.length) setErr('Nada encontrado (sem internet ou sem chave do banco de imagens). Tente outra palavra, envie uma imagem ou use o ícone do tema.') }
@@ -400,10 +449,11 @@ function ImagePicker({ project, scene, aiOn, onClose, onDone }: {
             <input type="file" hidden accept="image/*,video/*" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>
           <button className="btn btn-ghost" disabled={busy} onClick={() => pick({ provider: 'icon' })}><Sparkles className="h-4 w-4" />Ícone do tema</button>
           {aiOn && <>
-            <input className="field flex-1" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Prompt da IA (opcional)" />
-            <button className="btn btn-ghost" disabled={busy} onClick={() => pick({ provider: 'ai', prompt: prompt || undefined })}><Wand2 className="h-4 w-4" />Gerar com IA</button>
+            <input className="field flex-1" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="O que desenhar (em inglês funciona melhor)" />
+            <button className="btn btn-ghost" disabled={busy || draw.running} onClick={drawAi}><Wand2 className="h-4 w-4" />Desenhar outra</button>
           </>}
         </div>
+        <JobBar job={draw.job} />
         <ErrorNote error={err} />
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
           {res?.map((c) => (

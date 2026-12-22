@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import accounts, auth, cloud, cloud_runtime, config, db, lan, worker
 from . import publish as _publish  # noqa: F401  (registra o job de publicacao)
-from .core import brands, ffmpeg, media, motion_engine, qc, scene_planner, sfx, subtitles, templates, theme
+from .core import brands, ffmpeg, local_ai, media, motion_engine, music, qc, scene_planner, sfx, subtitles, templates, theme
 from .core.transcribe import words_in_range
 from .modules import captions
 from .modules.autoedit import color as ae_color
@@ -41,6 +42,7 @@ async def lifespan(_app: FastAPI):
     db.init_db()
     ensure_luts()
     sfx.ensure_sfx()
+    threading.Thread(target=music.ensure_music, name="trilhas", daemon=True).start()
     worker.start()
     yield
     cloud_runtime.stop()
@@ -374,6 +376,7 @@ class TranscribeReq(BaseModel):
     initial_prompt: str | None = None
     style: dict[str, Any] | None = None
     force: bool = False
+    render: bool = False           # True = ja gera o video legendado no mesmo job
 
 
 @app.post("/api/captions/transcribe")
@@ -564,7 +567,8 @@ def broll_info() -> dict[str, Any]:
     items = broll.library()
     return {"broll": {"topics": broll.topics_public(), "library": len(items),
                       "library_videos": sum(1 for i in items if i["video"]),
-                      "folder": str(config.BROLL_DIR), "pexels": bool(config.PEXELS_API_KEY)}}
+                      "folder": str(config.BROLL_DIR), "pexels": bool(config.PEXELS_API_KEY),
+                      "local_ai": local_ai.status()}}
 
 
 @app.get("/api/broll")

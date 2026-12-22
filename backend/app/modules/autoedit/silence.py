@@ -12,6 +12,17 @@ from typing import Any
 import numpy as np
 
 FILLERS = {"hum", "hmm", "hm", "ahn", "aham", "ah", "eh", "uh", "uhm", "ãh", "éé", "ééé", "é...", "hã"}
+KEEP_TWICE = {"não", "sim", "bem", "oi", "vai", "já", "só", "ha", "um"}      # repetir aqui e enfase, nao gaguejo
+
+
+def mark_fillers(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Marca hesitacoes: "hum", "ah" e a primeira parte de um gaguejo ("é, é...", "eu eu", "que que")."""
+    out = [{**w, "filler": _norm(w["w"]) in FILLERS} for w in words]
+    for a, b in zip(out, out[1:]):
+        t = _norm(a["w"])
+        if t and t == _norm(b["w"]) and len(t) <= 3 and b["s"] - a["e"] < 0.8 and not t.isdigit() and t not in KEEP_TWICE:
+            a["filler"] = True
+    return out
 
 
 def read_wav(path: Path) -> tuple[np.ndarray, int]:
@@ -51,15 +62,17 @@ def keep_segments(mask: np.ndarray, frame: float, duration: float, words: list[d
                   min_silence: float = 0.45, padding: float = 0.12, min_keep: float = 0.25,
                   remove_fillers: bool = False) -> list[tuple[float, float]]:
     speech = mask.copy()
+    if words and remove_fillers:
+        words = mark_fillers(words)
     if words:  # nunca corta no meio de uma palavra reconhecida
         for w in words:
-            if remove_fillers and _norm(w["w"]) in FILLERS:
+            if remove_fillers and w.get("filler"):
                 continue
             a, b = int(w["s"] / frame), int(math.ceil(w["e"] / frame))
             speech[max(0, a):min(len(speech), b)] = True
         if remove_fillers:
             for w in words:
-                if _norm(w["w"]) in FILLERS:
+                if w.get("filler"):
                     a, b = int(w["s"] / frame), int(math.ceil(w["e"] / frame))
                     speech[max(0, a):min(len(speech), b)] = False
     segs: list[list[float]] = []

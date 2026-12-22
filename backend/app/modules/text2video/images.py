@@ -244,15 +244,16 @@ def _hex(c: str, default: tuple[int, int, int] = (34, 211, 238)) -> tuple[int, i
         return default
 
 
-ICON_BY_TYPE = {"list": "book", "compare": "chart", "negation": "warning", "hook": "bulb"}
+ICON_BY_TYPE = {"compare": "chart", "negation": "warning"}
 
 
-def icon_for(scene: dict[str, Any]) -> str:
+def icon_for(scene: dict[str, Any]) -> str | None:
+    """Icone que combina com a fala, ou None (um icone qualquer so atrapalha: o cartao fica com a palavra)."""
     ws = [{"w": w} for w in (scene.get("text") or "").split()]
     topics = broll.match_topics(ws, list(range(len(ws)))) if ws else []
     for f in sorted(topics, key=lambda f: -broll.TOPICS[f["topic"]]["prio"]):
         return "money" if f["topic"] == "numero" else broll.TOPICS[f["topic"]]["icon"]
-    return ICON_BY_TYPE.get(scene.get("type", ""), "bulb")
+    return ICON_BY_TYPE.get(scene.get("type", ""))
 
 
 def theme_card(scene: dict[str, Any], theme: dict[str, Any], w: int, h: int, out: Path) -> Path:
@@ -277,14 +278,22 @@ def theme_card(scene: dict[str, Any], theme: dict[str, Any], w: int, h: int, out
             d.line([(0, y), (w, y)], fill=gc, width=1)
     r = int(min(w, h) * 0.2)
     cx, cy = w // 2, int(h * 0.42)
+    icon = icon_for(scene)
+    label = (scene.get("keyword") or "").upper()[:28]
+    if not icon:
+        if label:
+            font = broll._fit(label, "Anton-Regular.ttf", int(w * 0.84), int(h * 0.16))
+            d.text((cx, cy), label, font=font, fill=(255, 255, 255), anchor="mm",
+                   stroke_width=max(2, font.size // 22), stroke_fill=accent)
+        img.save(out, quality=92)
+        return out
     ring = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(ring).ellipse([cx - r * 1.3, cy - r * 1.3, cx + r * 1.3, cy + r * 1.3], fill=accent + (150,))
     img = img.convert("RGBA")
     img.alpha_composite(ring.filter(ImageFilter.GaussianBlur(r // 3)))
     d = ImageDraw.Draw(img)
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=accent + (255,))
-    broll.draw_icon(d, icon_for(scene), cx, cy, int(r * 0.75))
-    label = (scene.get("keyword") or "").upper()[:28]
+    broll.draw_icon(d, icon, cx, cy, int(r * 0.75))
     if label:
         font = broll._fit(label, "Anton-Regular.ttf", int(w * 0.8), int(h * 0.09))
         d.text((cx, cy + int(r * 1.75)), label, font=font, fill=(255, 255, 255, 255), anchor="mm",
@@ -296,12 +305,12 @@ def theme_card(scene: dict[str, Any], theme: dict[str, Any], w: int, h: int, out
 # ------------------------------------------------------------------ escolha automatica
 
 def auto_pick(scene: dict[str, Any], provider: str, theme: dict[str, Any], dst_dir: Path, w: int, h: int,
-              used: set[str]) -> dict[str, Any]:
-    """Escolhe o fundo da cena. Nunca falha: no pior caso gera o cartao com icone do tema."""
+              used: set[str], card: bool = True) -> dict[str, Any] | None:
+    """Escolhe o fundo da cena. Sem achar nada, gera o cartao do tema (ou devolve None com card=False)."""
     dst_dir.mkdir(parents=True, exist_ok=True)
     vertical = h > w
     q, qen = scene.get("query") or scene.get("keyword") or "", scene.get("query_en") or ""
-    if provider == "ai":
+    if provider == "ai" and ai_image.status()["kind"] != "local":
         out = dst_dir / f"ia_{scene['id']}_{hashlib.sha1(q.encode()).hexdigest()[:8]}.jpg"
         if out.exists() or ai_image.generate(ai_image.prompt_for(scene, theme), w, h, out):
             return {"file": out.name, "kind": "image", "source": "ai", "credit": "Imagem gerada por IA"}
@@ -318,9 +327,15 @@ def auto_pick(scene: dict[str, Any], provider: str, theme: dict[str, Any], dst_d
                     used.add(key)
                     img["ref"] = key
                     return img
+    if not card:
+        return None
     out = dst_dir / f"icone_{scene['id']}_{hashlib.sha1((q + theme.get('id', '')).encode()).hexdigest()[:8]}.jpg"
     theme_card(scene, theme, w, h, out)
     return {"file": out.name, "kind": "card", "source": "icon", "credit": "Ícone do tema"}
+
+
+def ai_file(scene: dict[str, Any], prompt: str, seed: int, dst_dir: Path) -> Path:
+    return dst_dir / f"ia_{scene['id']}_{hashlib.sha1(f'{prompt}|{seed}'.encode()).hexdigest()[:10]}.jpg"
 
 
 def cover(src: Path, out: Path, w: int, h: int) -> Path:

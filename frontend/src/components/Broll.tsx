@@ -2,11 +2,12 @@ import { Clapperboard, Film, ImageIcon, Sparkles } from 'lucide-react'
 import { fmtTime, type BrollEvent, type BrollInfo } from '../lib/api'
 import { Card, Field, Range, Toggle } from './ui'
 
-export type BrollCfg = { enabled: boolean; density: number; mode: string; online: boolean; cards: boolean; sfx: boolean; motion: boolean; volume: number }
+export type BrollCfg = { enabled: boolean; density: number; mode: string; online: boolean; cards: boolean; sfx: boolean; motion: boolean; volume: number
+  visual?: boolean; ai?: boolean }
 
 export const BROLL_DEFAULT: BrollCfg = { enabled: false, density: 0.6, mode: 'auto', online: false, cards: true, sfx: true, motion: true, volume: 0.55 }
 
-const SOURCE: Record<string, string> = { biblioteca: 'sua biblioteca', pexels: 'Pexels', openverse: 'Openverse', gerado: 'cartão gerado' }
+const SOURCE: Record<string, string> = { biblioteca: 'sua biblioteca', pexels: 'Pexels', openverse: 'Openverse', gerado: 'cartão gerado', ia: 'figura por IA' }
 
 /** Painel "Imagens e efeitos pela fala": o que é dito no vídeo escolhe b-roll, motion e efeito sonoro. */
 export function BrollPanel({ cfg, onChange, info, styleHint }: { cfg: BrollCfg; onChange: (c: BrollCfg) => void; info: BrollInfo | null; styleHint?: string }) {
@@ -34,6 +35,7 @@ export function BrollPanel({ cfg, onChange, info, styleHint }: { cfg: BrollCfg; 
         <div className="grid content-start gap-0.5">
           <Toggle label="Efeitos sonoros pelo tema" hint="Caixa registradora no dinheiro, relógio no prazo, alerta na urgência, clique no link..." checked={cfg.sfx} onChange={(v) => set('sfx', v)} />
           <Toggle label="Motions na palavra" hint="Punch-in de zoom na ênfase e tremida em problema/urgência" checked={cfg.motion} onChange={(v) => set('motion', v)} />
+          {cfg.ai !== undefined && <Toggle label="Desenhar figuras por IA para o que é dito" hint={info?.local_ai?.image.problem ?? 'Grátis, no próprio computador. Serve para qualquer assunto.'} checked={cfg.ai} onChange={(v) => set('ai', v)} />}
           <Toggle label="Cartões animados quando faltar imagem" hint="Ícone + palavra/valor (R$ 97, 50%, LINK DA BIO) no estilo HUD" checked={cfg.cards} onChange={(v) => set('cards', v)} />
           <Toggle label="Buscar imagens grátis na internet" hint={info?.pexels ? 'Pexels (vídeos e fotos, sua chave grátis) quando não houver na biblioteca.' : 'Openverse (fotos Creative Commons, sem chave). Com CLIPFORGE_PEXELS_API_KEY no .env usa vídeos do Pexels.'} checked={cfg.online} onChange={(v) => set('online', v)} />
         </div>
@@ -64,7 +66,7 @@ export function BrollTimeline({ events }: { events?: BrollEvent[] }) {
               {e.credit && <p className="truncate text-slate-600">{e.credit}</p>}
             </div>
             <span className="flex shrink-0 flex-col items-end gap-0.5 text-slate-400">
-              <span className="flex items-center gap-1"><Film className="h-3 w-3" />{e.display === 'full' ? 'tela cheia' : 'cartão'} · {SOURCE[e.source ?? ''] ?? e.source}</span>
+              <span className="flex items-center gap-1"><Film className="h-3 w-3" />{!e.display ? 'só efeito' : `${e.display === 'full' ? 'tela cheia' : 'cartão'} · ${SOURCE[e.source ?? ''] ?? e.source}`}</span>
               {e.sfx && <span>som: {e.sfx}{e.motion ? ` · ${e.motion === 'shake' ? 'tremida' : 'zoom'}` : ''}</span>}
             </span>
           </div>

@@ -114,6 +114,8 @@ def remap_words(words: list[dict[str, Any]], keep: list[tuple[float, float]]) ->
             if w["e"] <= a or w["s"] >= b:
                 continue
             s, e = max(w["s"], a) - a + offset, min(w["e"], b) - a + offset
+            if w["e"] - w["s"] <= 0.02:         # o Whisper da duracao zero a algumas palavras ("500"): nao podem sumir
+                e = s + 0.05
             if e - s > 0.02:
                 res.append({**w, "s": round(s, 3), "e": round(e, 3)})
         offset += b - a

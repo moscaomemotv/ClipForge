@@ -151,8 +151,31 @@ def wav_seconds(path: Path) -> float:
         return w.getnframes() / float(w.getframerate())
 
 
+def trim_silence(path: Path, text: str, floor_db: float = -45.0) -> float:
+    """As vozes deixam ate 1 s mudo no fim de cada trecho, e o video ficava com um buraco entre as cenas.
+    Sobra um respiro curto depois de frase completa e quase nada no meio dela. Devolve os segundos cortados do comeco."""
+    import numpy as np
+
+    with wave.open(str(path), "rb") as w:
+        params, pcm = w.getparams(), np.frombuffer(w.readframes(w.getnframes()), np.int16)
+    if params.nchannels != 1:
+        return 0.0
+    n = params.framerate // 100
+    frames = pcm[: len(pcm) // n * n].reshape(-1, n).astype(np.float32) / 32768
+    loud = np.flatnonzero(np.sqrt((frames ** 2).mean(axis=1)) > 10 ** (floor_db / 20))
+    if not len(loud):
+        return 0.0
+    tail = 0.24 if text.rstrip()[-1:] in ".!?…" else 0.04
+    a = max(0, int(loud[0]) * n - int(0.05 * params.framerate))
+    b = min(len(pcm), (int(loud[-1]) + 1) * n + int(tail * params.framerate))
+    with wave.open(str(path), "wb") as w:
+        w.setparams(params)
+        w.writeframes(pcm[a:b].tobytes())
+    return a / params.framerate
+
+
 def scene_key(text: str, voice: str, rate: int, pitch: float) -> str:
-    return hashlib.sha1(f"{voice}|{int(rate)}|{float(pitch):.2f}|{text.strip()}".encode()).hexdigest()[:16]
+    return hashlib.sha1(f"{voice}|{int(rate)}|{float(pitch):.2f}|{text.strip()}|2".encode()).hexdigest()[:16]
 
 
 def speak_scene(text: str, voice: str, cache_dir: Path, owner: str = "local", rate: int = 0, pitch: float = 0.0,
@@ -175,10 +198,12 @@ def speak_scene(text: str, voice: str, cache_dir: Path, owner: str = "local", ra
         ffmpeg.run(ffmpeg.ffmpeg_cmd("-y", "-hide_banner", "-nostdin", "-i", raw, "-ac", "1", "-ar", str(SR),
                                      "-c:a", "pcm_s16le", wav))
         raw.unlink(missing_ok=True)
+        cut = trim_silence(wav, text)
         secs = wav_seconds(wav)
-        words = align(tokens, spoken, secs)
+        words = align(tokens, [{**w, "s": max(0.0, w["s"] - cut), "e": max(0.0, w["e"] - cut)} for w in spoken], secs)
     else:
         studio.speak(text, voice, wav, owner, rate, pitch, progress=progress or (lambda *_: None))
+        trim_silence(wav, text)
         secs = wav_seconds(wav)
         words = scale_words(tokens, secs)
     info = {"file": wav.name, "seconds": round(secs, 3), "words": words, "key": key, "engine": engine,

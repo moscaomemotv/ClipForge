@@ -69,5 +69,5 @@ def finishing_filters(vignette: bool = True, sharpen: bool = True) -> list[str]:
     if sharpen:
         f.append("unsharp=5:5:0.45:5:5:0.0")
     if vignette:
-        f.append("vignette=angle=PI/5:mode=forward")
+        f.append("vignette=angle=PI/8:mode=forward")
     return f

@@ -7,6 +7,8 @@ import type { Page } from '../App'
 const KIND: Record<string, string> = {
   voice_tts: 'Texto em voz', voice_preview: 'Prévia de voz', voice_clone_install: 'Motor de clonagem',
   clips: 'Cortes automáticos', clip_render: 'Refazer corte', transcribe: 'Transcrição',
+  t2v_auto: 'Vídeo por texto', t2v_plan: 'Cenas do vídeo', t2v_script: 'Roteiro por IA', t2v_draw: 'Figura por IA', t2v_narrate: 'Narração',
+  t2v_render: 'Vídeo por texto',
   captions_render: 'Vídeo legendado', autoedit: 'Auto-edição',
 }
 
