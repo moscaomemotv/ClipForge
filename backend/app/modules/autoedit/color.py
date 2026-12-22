@@ -11,6 +11,10 @@ from ...config import LUTS_DIR
 from ...core import ffmpeg
 
 
+LUMA_OK = (0.38, 0.62)         # brilho medio de um video bem exposto (fundo claro ou escuro)
+CONTRAST_OK = (0.16, 0.30)
+
+
 def analyze(src: Path, samples: int = 14) -> dict[str, float]:
     import cv2
 
@@ -41,12 +45,15 @@ def analyze(src: Path, samples: int = 14) -> dict[str, float]:
 
 def build_filter(stats: dict[str, float], opts: dict[str, Any], cwd: Path) -> tuple[str, dict[str, Any]]:
     strength = float(opts.get("strength", 1.0))
-    luma = max(0.05, stats["luma"])
-    gamma = float(np.clip(np.log(0.46) / np.log(luma), 0.8, 1.35))
+    # so corrige o que esta fora da faixa boa, e ate a borda dela: video bem gravado sai como entrou
+    luma = min(0.95, max(0.05, stats["luma"]))
+    goal = min(LUMA_OK[1], max(LUMA_OK[0], luma))
+    gamma = float(np.clip(np.log(goal) / np.log(luma), 0.7, 1.15))
     gamma = 1 + (gamma - 1) * strength
-    contrast = float(np.clip(0.2 / max(0.05, stats["contrast"]), 0.92, 1.2))
+    std = max(0.05, stats["contrast"])
+    contrast = float(np.clip(min(CONTRAST_OK[1], max(CONTRAST_OK[0], std)) / std, 0.94, 1.15))
     contrast = 1 + (contrast - 1) * strength
-    sat = float(opts.get("saturation", 1.12))
+    sat = float(opts.get("saturation", 1.06))
     gray = (stats["r"] + stats["g"] + stats["b"]) / 3
     wb = float(opts.get("white_balance", 0.7)) * strength
     gains = [float(np.clip(1 + wb * (gray / max(1e-3, c) - 1), 0.88, 1.12))

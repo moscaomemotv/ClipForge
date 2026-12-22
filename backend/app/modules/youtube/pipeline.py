@@ -14,6 +14,7 @@ from typing import Any
 
 from ... import config
 from ...core import ffmpeg, media, sfx
+from ...core import music as musicgen
 from ...core.transcribe import all_words, remap_words
 from ...worker import JobContext, SubProgress, register
 from ..autoedit import pipeline as ae
@@ -51,8 +52,9 @@ def pick_music(mood: str, wanted: str | None, seed: int) -> Path | None:
         p = (config.MUSIC_DIR / wanted).resolve()
         if config.MUSIC_DIR.resolve() in p.parents and p.is_file():
             return p
-    pool = [p for p in (config.MUSIC_DIR / mood).glob("*") if p.suffix.lower() in MUSIC_EXTS] \
-        if (config.MUSIC_DIR / mood).is_dir() else []
+    musicgen.ensure_music()
+    d = musicgen.folder(mood)
+    pool = [p for p in d.glob("*") if p.suffix.lower() in MUSIC_EXTS] if d.is_dir() else []
     pool = pool or [p for p in config.MUSIC_DIR.glob("*") if p.suffix.lower() in MUSIC_EXTS]
     return random.Random(seed).choice(sorted(pool)) if pool else None
 

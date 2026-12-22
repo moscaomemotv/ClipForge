@@ -8,11 +8,11 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ... import auth, worker
-from ...core import ffmpeg, templates
+from ...core import ffmpeg, local_ai, music, templates
 from ..voice import api as voice_api
 from ..voice import profiles
 from ..youtube import pipeline as ytp
-from . import ai_image, images, planner, project, render
+from . import ai_image, images, planner, project, render, writer
 
 router = APIRouter(prefix="/api/t2v", tags=["texto-para-video"])
 
@@ -35,7 +35,12 @@ def options(request: Request) -> dict[str, Any]:
                        "dark_grid": any(layer.get("type") == "darkGrid" for layer in t["layers"])}
                       for t in templates.load_all()],
         "images": images.status(), "ai": ai_image.status(),
-        "music": ytp.list_music(),
+        "local_ai": local_ai.status(),
+        "tones": {k: {"label": v["label"], "music": v["music"], "style": v["style"]} for k, v in writer.TONES.items()},
+        "styles": {k: v["label"] for k, v in writer.STYLES.items()},
+        "lengths": {str(k): v for k, v in writer.LENGTHS.items()},
+        "moods": music.MOODS,
+        "music": [m for m in ytp.list_music() if "clipforge-" not in m],
         "types": {"hook": "Gancho", "list": "Lista numerada", "compare": "Comparação", "negation": "Negação (risco)",
                   "keyword": "Palavra/número grande", "image": "Só imagem", "clean": "Limpa (só legenda)"},
         "kenburns": {"in": "Zoom in", "out": "Zoom out", "left": "Pan para a esquerda", "right": "Pan para a direita",
@@ -63,6 +68,22 @@ class PlanReq(BaseModel):
     sfx: dict[str, Any] = {}
     caption: dict[str, Any] | None = None
     model: str | None = None
+    tone: str | None = None                    # clima do video (writer.TONES)
+    seconds: int = Field(60, ge=15, le=300)    # duracao do roteiro escrito pela IA
+    auto: bool = False                         # True = vai direto ate o video pronto
+
+
+class ScriptReq(BaseModel):
+    text: str = Field(max_length=2000)
+    tone: str = "dark"
+    seconds: int = Field(60, ge=15, le=300)
+
+
+@router.post("/script")
+def script(req: ScriptReq) -> dict[str, Any]:
+    if len(req.text.split()) < 2:
+        raise HTTPException(400, "Descreva a ideia do vídeo em uma frase.")
+    return worker.submit("t2v_script", req.model_dump())
 
 
 @router.post("/plan")
@@ -72,7 +93,7 @@ def plan(req: PlanReq, request: Request) -> dict[str, Any]:
         voice_api._check_voice(owner, req.voice["ref"])
     if not req.audio_id and len(req.text.split()) < 3:
         raise HTTPException(400, "Escreva o roteiro (ou a ideia) do vídeo.")
-    return worker.submit("t2v_plan", {**req.model_dump(), "owner": owner})
+    return worker.submit("t2v_auto" if req.auto else "t2v_plan", {**req.model_dump(), "owner": owner})
 
 
 @router.post("/audio")
@@ -170,6 +191,22 @@ def pick_image(pid: str, sid: str, req: PickReq, request: Request) -> dict[str, 
     sc["image"] = img
     project.save(p)
     return project.public(p)
+
+
+class DrawReq(BaseModel):
+    prompt: str | None = Field(None, max_length=400)
+
+
+@router.post("/projects/{pid}/scenes/{sid}/draw")
+def draw(pid: str, sid: str, req: DrawReq, request: Request) -> dict[str, Any]:
+    """Figura nova pela IA local (fila: leva alguns segundos)."""
+    p = _load(pid, request)
+    _scene(p, sid)
+    why = local_ai.problem("image")
+    if why:
+        raise HTTPException(400, why)
+    return worker.submit("t2v_draw", {"project_id": p["id"], "scene_id": sid, "prompt": req.prompt,
+                                      "owner": p.get("owner", "local")})
 
 
 @router.post("/projects/{pid}/scenes/{sid}/upload")

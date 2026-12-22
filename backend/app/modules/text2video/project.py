@@ -11,16 +11,17 @@ import re
 import shutil
 import time
 import uuid
+import zlib
 from pathlib import Path
 from typing import Any
 
 from ... import config
-from ...core import ffmpeg, media, templates
+from ...core import ffmpeg, local_ai, media, templates
 from ...core.transcribe import all_words, transcribe
 from ...worker import JobContext, register
 from ..voice import profiles
 from ..voice.engines import VoiceError
-from . import images, narration, planner, render
+from . import ai_image, images, narration, planner, render, script_text, writer
 
 ROOT = config.DATA_DIR / "t2v"
 MAX_SCRIPT = 12000
@@ -120,16 +121,8 @@ def save_audio_upload(fileobj, filename: str) -> dict[str, Any]:
 # ------------------------------------------------------------------ criar / editar
 
 def clean_script(text: str) -> str:
-    """Cada linha vira uma frase (ponto final se faltar), espacos normalizados."""
-    lines = []
-    for ln in (text or "").splitlines():
-        ln = re.sub(r"\s+", " ", ln).strip()
-        if not ln:
-            continue
-        if ln[-1] not in ".!?…:;,":
-            ln += "."
-        lines.append(ln)
-    return " ".join(lines)
+    """So o que deve ser falado (tira titulos, "Cena 1", marcacoes do ChatGPT...), com ponto no fim de cada linha."""
+    return script_text.clean(text)
 
 
 def new_project(p: dict[str, Any], owner: str) -> dict[str, Any]:
@@ -137,19 +130,22 @@ def new_project(p: dict[str, Any], owner: str) -> dict[str, Any]:
     st = profiles.get_settings(owner)
     tpl = templates.get(p.get("template") or "") if p.get("template") else None
     voice = p.get("voice") or {}
+    tone = p.get("tone") if p.get("tone") in writer.TONES else None
+    im = p.get("images") or {}
+    music = {k: v for k, v in (p.get("music") or {}).items() if v is not None}
     return {
         "id": uuid.uuid4().hex[:12], "owner": owner, "created_at": time.time(),
         "title": (p.get("title") or "").strip()[:120], "format": fmt,
         "mode": "upload" if p.get("audio_id") else "tts",
         "input": {"kind": p.get("input_kind") or "script", "text": (p.get("text") or "")[:MAX_SCRIPT]},
-        "template": tpl["id"] if tpl else None, "theme": planner.theme_of(tpl),
+        "template": tpl["id"] if tpl else None, "theme": planner.theme_of(tpl), "tone": tone,
         "intensity": p.get("intensity") if p.get("intensity") in planner.INTENSITIES else "equilibrada",
         "voice": {"ref": voice.get("ref") or st["default_voice"] or "edge:pt-BR-FranciscaNeural",
                   "rate": max(-50, min(50, int(voice.get("rate") or 0))),
                   "pitch": max(-12.0, min(12.0, float(voice.get("pitch") or 0)))},
-        "images": {"provider": (p.get("images") or {}).get("provider") if (p.get("images") or {}).get("provider")
-                   in images.PROVIDERS else "auto"},
-        "music": {"enabled": True, "volume": 0.12, "duck": 0.3, **(p.get("music") or {})},
+        "images": {"provider": im.get("provider") if im.get("provider") in images.PROVIDERS else "auto",
+                   "style": im.get("style") if im.get("style") in writer.STYLES else writer.tone(tone)["style"]},
+        "music": {"enabled": True, "volume": 0.2, "duck": 0.5, "mood": writer.tone(tone)["music"], **music},
         "sfx": {"enabled": True, "volume": 0.5, **(p.get("sfx") or {})},
         "caption": p.get("caption") or None,
         "audio": {}, "scenes": [],
@@ -208,17 +204,71 @@ def narrate(p: dict[str, Any], progress=lambda *_: None) -> list[str]:
     return []
 
 
-def fill_images(p: dict[str, Any], progress=lambda *_: None, only_missing: bool = True) -> None:
+def fill_images(p: dict[str, Any], progress=lambda *_: None, only_missing: bool = True) -> list[str]:
+    """Figura de cada cena que ainda nao tem. Com IA: um prompt por cena (IA de texto) e todas as figuras de uma vez.
+    O que a IA nao fizer vem dos bancos de foto; sem foto, cartao do tema. Devolve avisos."""
     d = project_dir(p["id"])
+    notes: list[str] = []
     w, h = render.FORMATS[p["format"]]
     used = {s["image"].get("ref") for s in p["scenes"] if s.get("image") and s["image"].get("ref")}
-    for i, sc in enumerate(p["scenes"]):
-        if only_missing and sc.get("image") and (d / "images" / sc["image"].get("file", "")).is_file():
-            continue
-        progress(i / max(1, len(p["scenes"])), f"Buscando imagem da cena {i + 1}/{len(p['scenes'])}...")
+    todo = [sc for sc in p["scenes"] if not (
+        only_missing and sc.get("image") and (d / "images" / sc["image"].get("file", "")).is_file())]
+    if not todo:
+        return notes
+    for i, sc in enumerate(todo):
         if not sc.get("query"):
             planner.finish_scene(sc, [{"w": t, "s": 0, "e": 0} for t in sc.get("text", "").split()], i)
-        sc["image"] = images.auto_pick(sc, p["images"]["provider"], p["theme"], d / "images", w, h, used)
+    provider = p["images"]["provider"]
+    local = ai_image.status()["kind"] == "local"
+    can_draw = local and not local_ai.problem("image") and (provider == "ai" or local_ai.installed("image"))
+    at = 0.0
+    if provider in ("ai", "auto") and not local_ai.problem("text") and (provider == "ai" or local_ai.installed("text")):
+        at = 0.35
+        try:
+            writer.art_direct(todo, p.get("title", ""), lambda v, m: progress(at * v, m))
+        except local_ai.LocalAIError as e:
+            notes.append(f"{e} Usei as palavras da própria fala para escolher as figuras.")
+    if provider == "ai" and can_draw:
+        try:
+            draw_scenes(p, todo, lambda v, m: progress(at + (1 - at) * v, m))
+            return notes
+        except local_ai.LocalAIError as e:
+            notes.append(f"{e} Usei fotos da internet no lugar.")
+            can_draw = False
+    elif provider == "ai" and local:
+        notes.append(f"{local_ai.problem('image')} Usei fotos da internet no lugar.")
+    if provider == "ai" and local:
+        provider = "auto"
+    left = []
+    for i, sc in enumerate(todo):
+        progress(at + (1 - at) * (0.5 if can_draw else 1) * i / len(todo), f"Buscando a figura da cena {i + 1}/{len(todo)}...")
+        sc["image"] = images.auto_pick(sc, provider, p["theme"], d / "images", w, h, used,
+                                       card=not (can_draw and provider == "auto"))
+        if not sc["image"]:
+            left.append(sc)
+    if left:
+        try:
+            draw_scenes(p, left, lambda v, m: progress(at + (1 - at) * (0.5 + 0.5 * v), m))
+        except local_ai.LocalAIError as e:
+            notes.append(str(e))
+            for sc in left:
+                sc["image"] = images.auto_pick(sc, "icon", p["theme"], d / "images", w, h, used)
+    return notes
+
+
+def draw_scenes(p: dict[str, Any], scenes: list[dict[str, Any]], progress=lambda *_: None, again: bool = False) -> None:
+    """Figuras pela IA local. again = desenha outra versao da mesma cena."""
+    d = project_dir(p["id"]) / "images"
+    jobs = []
+    for sc in scenes:
+        sc["seed"] = int(sc.get("seed") or 0) + 1 if again else int(sc.get("seed") or 0)
+        prompt = writer.picture_prompt(sc, p["images"].get("style") or "cinema")
+        seed = zlib.crc32(f"{p['id']}{sc['id']}".encode()) + sc["seed"]
+        jobs.append((prompt, images.ai_file(sc, prompt, seed, d), seed))
+    new = [j for j in jobs if not j[1].is_file()]
+    local_ai.draw(new, render.FORMATS[p["format"]][1] > render.FORMATS[p["format"]][0], progress)
+    for sc, (_, f, _) in zip(scenes, jobs):
+        sc["image"] = {"file": f.name, "kind": "image", "source": "ai", "credit": "Figura criada por IA (SD-Turbo, Stability AI)"}
 
 
 TIME_KEYS = ("t", "t_right", "count_at")
@@ -276,6 +326,22 @@ def split_long(raw: list[dict[str, Any]], words: list[dict[str, Any]], max_s: fl
     return out
 
 
+def snap_to_sentences(raw: list[dict[str, Any]], words: list[dict[str, Any]], reach: int = 3) -> list[dict[str, Any]]:
+    """Troca de cena que cai a poucas palavras do fim de uma frase vai para o fim da frase (a figura nao muda no meio dela)."""
+    ends = {i + 1 for i, x in enumerate(words) if x["w"][-1] in ".!?…"}
+    for a, b in zip(raw, raw[1:]):
+        k = next((i for i, x in enumerate(words) if x["s"] >= b["start"] - 0.01), len(words))
+        if k in ends or k >= len(words):
+            continue
+        near = sorted((e for e in ends if abs(e - k) <= reach and e < len(words)), key=lambda e: abs(e - k))
+        for e in near:
+            t = words[e]["s"]
+            if a["start"] + 1.0 < t < b["end"] - 1.0:
+                a["end"] = b["start"] = t
+                break
+    return raw
+
+
 def plan_scenes(p: dict[str, Any], words: list[dict[str, Any]], duration: float) -> None:
     w, h = render.FORMATS[p["format"]]
     tl = planner.plan(words, duration, p["intensity"], p["theme"], p.get("title", ""), {"w": w, "h": h})
@@ -285,6 +351,7 @@ def plan_scenes(p: dict[str, Any], words: list[dict[str, Any]], duration: float)
     if raw:
         raw[0]["start"] = 0.0
         raw[-1]["end"] = max(raw[-1]["end"], duration + 1.0)
+    raw = snap_to_sentences(raw, words)
     raw = split_long(raw, words)
     scenes = []
     for n, sc in enumerate(raw):
@@ -293,6 +360,8 @@ def plan_scenes(p: dict[str, Any], words: list[dict[str, Any]], duration: float)
             continue
         sc = planner.finish_scene(dict(sc), words, n)
         sc["text"] = " ".join(x["w"] for x in ws)
+        if sc.get("type") == "hook" and p.get("title"):
+            sc["data"]["title"] = p["title"]
         index_times(sc, ws)
         if p["mode"] == "upload":
             sc["words"] = [{"w": x["w"], "s": round(x["s"] - sc["start"], 3), "e": round(x["e"] - sc["start"], 3)}
@@ -329,26 +398,84 @@ def job_plan(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]:
             text = p["input"]["text"]
             if p["input"]["kind"] == "idea":
                 ctx.progress(0.02, "Transformando a ideia em roteiro...")
-                text, origin = planner.expand_idea(text)
+                title, text, origin = planner.expand_idea(text, p["tone"] or "dark", int(params.get("seconds") or 60),
+                                                          ctx.sub(0.02, 0.3))
+                p["title"] = p["title"] or title
                 p["input"]["script"] = text
                 if origin == "modelo":
-                    notes.append("Roteiro criado a partir de um modelo (sem IA local). Ajuste o texto das cenas no "
-                                 "storyboard e clique em Refazer narração. Com o Ollama aberto, a ideia vira roteiro por IA.")
+                    notes.append(f"{local_ai.problem('text')} O roteiro veio de um modelo pronto: ajuste o texto das cenas.")
+                else:
+                    notes.append(CHECK_FACTS)
             script = clean_script(text)
+            p["title"] = p["title"] or script_text.parse(text)[1]
             if len(script.split()) < 3:
                 raise ValueError("Escreva o roteiro (ou a ideia) do vídeo.")
             est = narration.estimate_words(script, p["voice"]["rate"])
             plan_scenes(p, est, est[-1]["e"])
-            ctx.progress(0.08, "Gerando a narração...")
-            narrate(p, ctx.sub(0.08, 0.55))
-        ctx.progress(0.55, "Escolhendo as imagens das cenas...")
-        fill_images(p, ctx.sub(0.55, 0.98))
+            ctx.progress(0.3, "Gerando a narração...")
+            narrate(p, ctx.sub(0.3, 0.5))
+        ctx.progress(0.5, "Escolhendo as figuras das cenas...")
+        notes += fill_images(p, ctx.sub(0.5, 0.98))
     except VoiceError as e:
         raise RuntimeError(str(e)) from e
     p["notes"] = notes
     save(p)
     ctx.progress(1.0, "Storyboard pronto")
     return {"project": public(p), "notes": notes}
+
+
+CHECK_FACTS = "Roteiro escrito por IA: confira nomes, datas e números antes de publicar."
+
+
+class _Stage:
+    """Contexto de um job que ocupa so uma faixa da barra de progresso."""
+
+    def __init__(self, ctx: JobContext, a: float, b: float):
+        self.job_id, self._ctx, self._a, self._b = ctx.job_id, ctx, a, b
+
+    def progress(self, value: float, message: str | None = None) -> None:
+        self._ctx.progress(self._a + (self._b - self._a) * max(0.0, min(1.0, value)), message)
+
+    def sub(self, start: float, end: float, prefix: str | None = None):
+        return lambda v, m=None: self.progress(start + (end - start) * v, m if m is not None else prefix)
+
+
+@register("t2v_auto")
+def job_auto(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]:
+    """Um clique: roteiro -> narracao -> figuras -> video pronto (o storyboard fica salvo para ajustes)."""
+    out = job_plan(_Stage(ctx, 0.0, 0.65), params)                                    # type: ignore[arg-type]
+    pid = out["project"]["id"]
+    res = job_render(_Stage(ctx, 0.65, 1.0), {"project_id": pid, "owner": params.get("owner")})   # type: ignore[arg-type]
+    return {**res, "project": public(load(pid)), "notes": out["notes"] + res["notes"]}
+
+
+@register("t2v_script")
+def job_script(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]:
+    """Escreve o roteiro a partir da ideia, para a pessoa ler e ajustar antes de virar video."""
+    title, text, origin = planner.expand_idea(params["text"], params.get("tone") or "dark", int(params.get("seconds") or 60),
+                                              ctx.sub(0.0, 1.0))
+    ctx.progress(1.0, "Roteiro pronto")
+    return {"title": title, "text": text, "ai": origin == "ia",
+            "note": CHECK_FACTS if origin == "ia" else f"{local_ai.problem('text')} Este é um modelo pronto para você editar."}
+
+
+@register("t2v_draw")
+def job_draw(ctx: JobContext, params: dict[str, Any]) -> dict[str, Any]:
+    """Outra figura por IA para uma cena."""
+    p = load(params["project_id"], params.get("owner"))
+    sc = next((s for s in p["scenes"] if s["id"] == params["scene_id"]), None)
+    if not sc:
+        raise ValueError("Cena não encontrada")
+    if params.get("prompt"):
+        sc["prompt"] = str(params["prompt"])[:400]
+    draw_scenes(p, [sc], ctx.sub(0.0, 1.0), again=True)
+    fresh = load(p["id"])                       # o storyboard pode ter mudado enquanto desenhava
+    for s in fresh["scenes"]:
+        if s["id"] == sc["id"]:
+            s.update(image=sc["image"], seed=sc["seed"], prompt=sc.get("prompt"))
+    save(fresh)
+    ctx.progress(1.0, "Figura pronta")
+    return {"project": public(fresh)}
 
 
 @register("t2v_narrate")

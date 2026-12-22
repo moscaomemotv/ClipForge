@@ -38,6 +38,8 @@ DEFAULTS: dict[str, Any] = {
     "sfx": True,
     "motion": True,
     "volume": 0.55,
+    "visual": True,        # False = so sons e motions, sem imagem na tela
+    "ai": False,           # desenhar as figuras com a IA local (core/local_ai.py)
     "avoid_until": 0.0,    # nao cobre o inicio (ex.: titulo animado)
 }
 
@@ -122,6 +124,9 @@ TOPICS: dict[str, dict[str, Any]] = {
     "negocio": {"label": "Negócio", "prio": 2, "icon": "store", "color": "#F472B6", "en": "small business entrepreneur",
                 "stems": ["empres", "negoci", "marca", "loja", "produto", "empreend", "servico", "mercado"],
                 "phrases": [], "sfx": ["whoosh", "pop"], "motion": None, "kind": "broll"},
+    # figura desenhada para o que foi dito, seja qual for o assunto (IA local)
+    "figura": {"label": "Figura", "prio": 1, "icon": "number", "color": "#22D3EE", "en": "", "stems": [], "phrases": [],
+               "sfx": ["swipe", "pop"], "motion": None, "kind": "broll"},
     "presente": {"label": "Presente", "prio": 3, "icon": "gift", "color": "#E879F9", "en": "gift box",
                  "stems": ["presente", "brinde", "surpresa", "exclusiv"],
                  "phrases": [], "sfx": ["sparkle", "pop"], "motion": "punch", "kind": "card"},
@@ -583,13 +588,22 @@ def prepare(events: list[dict[str, Any]], cfg: dict[str, Any], out_dir: Path, ow
     work = out_dir / "broll"
     work.mkdir(parents=True, exist_ok=True)
     ready: list[dict[str, Any]] = []
+    drawn: dict[int, Path] = {}
+    if not c.get("visual", True):
+        return [{**ev} for ev in events if ev["topic"] != "figura"]
+    if c.get("ai"):
+        drawn = draw_figures(events, work, vertical, on_progress, c.setdefault("notes", []))
     for k, ev in enumerate(events):
         if on_progress:
             on_progress(k / max(1, len(events)), f"Escolhendo imagem {k + 1}/{len(events)}: {ev['label']}")
         tp = TOPICS[ev["topic"]]
         asset: dict[str, Any] | None = None
         want_photo = ev["kind"] == "broll" or mode == "full"
-        if ev["topic"] != "numero":
+        if k in drawn:
+            asset = {"path": drawn[k], "video": False, "source": "ia", "credit": "Figura criada por IA (SD-Turbo, Stability AI)"}
+        elif ev["topic"] == "figura":
+            continue
+        elif ev["topic"] != "numero":
             hit = find_local(ev, items, used) if items else None
             if hit and ev["topic"] != "cta":
                 asset = {"path": hit["path"], "video": hit["video"], "source": "biblioteca"}
@@ -619,6 +633,57 @@ def prepare(events: list[dict[str, Any]], cfg: dict[str, Any], out_dir: Path, ow
             continue
         ready.append(ev)
     return ready
+
+
+MAX_FIGURES = 30
+
+
+def plan_figures(words: list[dict[str, Any]], duration: float, cfg: dict[str, Any],
+                 events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Completa o plano com figuras nas frases que nao bateram com nenhum tema, uma a cada tantos segundos."""
+    from ...core import storyboard
+
+    c = {**DEFAULTS, **(cfg or {})}
+    gap = 11.0 - 7.0 * max(0.05, min(1.0, float(c["density"])))
+    start_at = max(2.5, float(c.get("avoid_until") or 0))      # os primeiros segundos sao do rosto de quem fala
+    out = list(events)
+    for idx in phrases(words):
+        ws = [words[i] for i in idx]
+        t, end = ws[0]["s"], ws[-1]["e"]
+        if len(ws) < 4 or end - t < 1.4 or t < start_at or end > duration - 0.5:
+            continue
+        if any(t < e["e"] + gap * 0.5 and e["t"] < min(end, t + 3.6) + gap * 0.5 for e in out):
+            continue
+        n = sum(e["topic"] == "figura" for e in out)
+        sounds = TOPICS["figura"]["sfx"]
+        out.append({"t": round(t, 3), "e": round(min(end, t + 3.6), 3), "topic": "figura", "word": ws[0]["w"],
+                    "label": (storyboard.keyword(ws) or ws[0]["w"])[:28], "phrase": " ".join(w["w"] for w in ws)[:200],
+                    "kind": "broll", "motion": None, "sfx": sounds[n % 2] if c.get("sfx", True) else None})
+    return sorted(out, key=lambda e: e["t"])
+
+
+def draw_figures(events: list[dict[str, Any]], work: Path, vertical: bool, on_progress, notes: list[str]) -> dict[int, Path]:
+    """Figuras da IA local para os momentos com imagem. Sem IA, devolve {} e explica em notes."""
+    from ...core import local_ai
+    from ..text2video import writer
+
+    pick = [k for k, e in enumerate(events) if e["kind"] == "broll"][:MAX_FIGURES]
+    say = on_progress or (lambda *_: None)
+    why = local_ai.problem("image") or local_ai.problem("text")
+    if not pick or why:
+        if why:
+            notes.append(why)
+        return {}
+    scenes = [{"text": events[k]["phrase"]} for k in pick]
+    try:
+        writer.art_direct(scenes, "", lambda v, m: say(0.35 * v, m))
+        jobs = [(writer.picture_prompt(s, "realista"), work / f"ia{k:02d}.jpg", 1000 + k) for k, s in zip(pick, scenes)
+                if s.get("prompt")]
+        local_ai.draw(jobs, vertical, lambda v, m: say(0.35 + 0.6 * v, m))
+        return {k: work / f"ia{k:02d}.jpg" for k, s in zip(pick, scenes) if s.get("prompt")}
+    except local_ai.LocalAIError as e:
+        notes.append(str(e))
+        return {}
 
 
 def overlay_graph(events: list[dict[str, Any]], base: str, first_input: int, ow: int, oh: int,
@@ -710,4 +775,4 @@ def public_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def topics_public() -> dict[str, Any]:
     return {k: {"label": v["label"], "color": v["color"], "sfx": v["sfx"], "folder": k} for k, v in TOPICS.items()
-            if k != "numero"}
+            if k not in ("numero", "figura")}
