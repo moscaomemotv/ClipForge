@@ -116,3 +116,29 @@ def test_download_confere_e_continua(monkeypatch, tmp_path):
     monkeypatch.setattr(httpx, "stream", lambda m, u, **k: real.stream(m, u, headers=k["headers"]))
     local_ai.ensure("text")
     assert seen == ["bytes=4000-"] and (tmp_path / "m" / "m.bin").read_bytes() == data
+
+
+def test_silencio_das_pontas_da_narracao_sai(tmp_path):
+    import wave
+
+    import numpy as np
+
+    from app.modules.text2video import narration
+
+    sr = narration.SR
+    tone = (np.sin(np.arange(sr) / 20) * 9000).astype(np.int16)
+    f = tmp_path / "a.wav"
+
+    def make():
+        with wave.open(str(f), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(np.concatenate([np.zeros(sr // 4, np.int16), tone, np.zeros(sr, np.int16)]).tobytes())
+
+    make()
+    assert abs(narration.trim_silence(f, "Fim da frase.") - 0.2) < 0.03
+    assert abs(narration.wav_seconds(f) - 1.29) < 0.04
+    make()
+    narration.trim_silence(f, "meio da")
+    assert narration.wav_seconds(f) < 1.13
