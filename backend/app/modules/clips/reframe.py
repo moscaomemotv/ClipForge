@@ -43,7 +43,7 @@ def _cascade(name: str):
 
 YUNET = ASSETS_DIR / "vision" / "face_detection_yunet_2023mar.onnx"
 FACE_SCORE = 0.7
-FACE_MAX_SIDE = 960        # o YuNet acha rostos de ~10 a 300 px; quadros maiores sao reduzidos antes
+FACE_MAX_SIDE = 640        # quadros maiores sao reduzidos antes: em video em pe, 960 levava o dobro do tempo
 
 
 def _yunet():
