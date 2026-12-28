@@ -47,6 +47,9 @@ def load() -> Any:
 
             opts = rt.SessionOptions()
             opts.intra_op_num_threads = WHISPER_THREADS
+            # sem VNNI (Ryzen 1000 a 5000, Intel mais antigos) a conta int8 rapida do onnxruntime estoura e o texto
+            # sai sem sentido, sem erro nenhum. A conta exata custa ~40% a mais onde ha VNNI, mas vale em qualquer PC.
+            opts.add_session_config_entry("session.x64quantprecision", "1")
             common = {"sess_options": opts, "providers": ["CPUExecutionProvider"]}
             asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", _download(ASR), quantization="int8", **common)
             vad = onnx_asr.load_vad("silero", _download(VAD), providers=["CPUExecutionProvider"])

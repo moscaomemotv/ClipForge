@@ -68,6 +68,20 @@ def test_espaco_sozinho_separa_palavras():
     assert [w["w"] for w in ws] == ["por", "10", "anos"]
 
 
+def test_parakeet_usa_a_conta_exata(monkeypatch):
+    """Sem esta opcao, processadores sem VNNI devolvem palavras sem sentido e nenhum erro."""
+    import onnx_asr
+
+    seen = {}
+    monkeypatch.setattr(parakeet, "_model", None)
+    monkeypatch.setattr(parakeet, "_download", lambda repo: "pasta")
+    model = SimpleNamespace(with_vad=lambda vad, **k: SimpleNamespace(with_timestamps=lambda: "modelo"))
+    monkeypatch.setattr(onnx_asr, "load_model", lambda *a, **k: seen.update(k) or model)
+    monkeypatch.setattr(onnx_asr, "load_vad", lambda *a, **k: None)
+    assert parakeet.load() == "modelo"
+    assert seen["sess_options"].get_session_config_entry("session.x64quantprecision") == "1"
+
+
 @pytest.fixture
 def engines(monkeypatch):
     calls: list[str] = []
@@ -121,11 +135,11 @@ def test_yunet_carrega_e_respeita_os_limites(monkeypatch):
             self.size = size
 
         def detect(self, img):
-            assert (img.shape[1], img.shape[0]) == self.size == (960, 540)
+            assert (img.shape[1], img.shape[0]) == self.size == (640, 360)
             return 1, np.array([[-10, 20, 110, 100] + [0] * 11], np.float32)
 
     monkeypatch.setattr(reframe, "_yunet", lambda: Net())
-    assert reframe.detect_faces(np.zeros((1080, 1920, 3), np.uint8)) == [(0, 40, 200, 200)]
+    assert reframe.detect_faces(np.zeros((1080, 1920, 3), np.uint8)) == [(0, 60, 300, 300)]
 
 
 def test_haar_de_reserva(monkeypatch):
